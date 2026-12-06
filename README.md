@@ -1,0 +1,119 @@
+# mydrops
+
+The `mydrops` command connects your MyDrops library to your terminal and to the coding agents on your machine.
+
+```bash
+npx -y mydrops@latest init
+```
+
+To add only the skills to your agents, without the CLI, run `npx skills add mydrops-io/skills`. To add only the MCP server, point your agent at `https://mydrops.io/mcp`.
+
+## What `init` does
+
+1. **Signs you in.** It uses `MYDROPS_API_KEY` or credentials you saved before, checked with a free `GET /me`. If there are none, it opens your browser to sign in to MyDrops and approve the CLI. With `--key` it asks for an API key instead (hidden as you paste it, or read from stdin). Nothing is saved until MyDrops accepts it, and it is saved to `~/.mydrops/config.json`, never into a project folder.
+2. **Installs the MyDrops skills** (`mydrops-find`, `mydrops-save`, `mydrops-organize`) from [mydrops-io/skills](https://github.com/mydrops-io/skills) into each coding agent it finds, with `npx skills add mydrops-io/skills`, so `npx skills update` keeps them current. If that command fails, or a `mydrops-<task>` skill from somewhere else is already there, it downloads the skills and copies them itself, leaving that skill as it was. It never touches a skill outside the `mydrops-<task>` names.
+3. **Adds the MyDrops MCP server** (`https://mydrops.io/mcp`) to each agent it finds, in its sign-in form: only the URL, no key. An entry named `mydrops` that is already there is left as it was. Each agent then signs in to MyDrops itself:
+
+   | Agent | Found by | How the server is added | Then |
+   | --- | --- | --- | --- |
+   | Claude Code | `~/.claude` | `claude mcp add --scope user --transport http mydrops https://mydrops.io/mcp` | `claude mcp login mydrops`, or `/mcp` in a session |
+   | Codex | `~/.codex` or `CODEX_HOME` | `codex mcp add mydrops --url https://mydrops.io/mcp` | `codex mcp login mydrops` |
+   | Gemini CLI | `~/.gemini` | `gemini mcp add -s user --transport http mydrops https://mydrops.io/mcp` | `/mcp auth mydrops` in Gemini CLI |
+   | OpenCode | `~/.config/opencode` | `opencode mcp add mydrops --url https://mydrops.io/mcp --global` | `opencode mcp auth mydrops` |
+   | Antigravity CLI | `agy` on PATH | `agy mcp add --type http mydrops https://mydrops.io/mcp` | `/mcp` in agy, then Authenticate |
+   | Devin Desktop | `devin` on PATH | `devin mcp add -s user mydrops https://mydrops.io/mcp` | `devin mcp login mydrops` |
+   | Cursor | `~/.cursor` | adds `mydrops` to `~/.cursor/mcp.json` | sign in to mydrops under MCP in Cursor's settings |
+   | GitHub Copilot | `~/.copilot` | adds `mydrops` to `~/.copilot/mcp-config.json` | Authenticate MyDrops in the MCP list |
+
+   When an agent's command is not on your PATH, `init` prints the command to run later. Devin Desktop gets the MCP server only.
+4. **Prints three things to try** in your agent, such as "What did I save about onboarding screens?"
+
+| Option | What it does |
+| --- | --- |
+| `--key` | sign in with an API key instead of the browser |
+| `--project` | install the skills into this project's folders instead of your home folder (the MCP server is still added for your user) |
+| `--no-skills` | skip the skills |
+| `--no-mcp` | skip the MCP server |
+| `--agent <id>` | only this agent, repeatable: `claude-code`, `cursor`, `codex`, `gemini-cli`, `github-copilot`, `opencode`, `antigravity-cli`, `devin` |
+| `--skills-from <dir>` | install the skills from a local copy of mydrops-io/skills |
+
+## Commands
+
+| Command | What it does | Example |
+| --- | --- | --- |
+| `init` | sign in, install the skills, add the MCP server | `npx -y mydrops@latest init` |
+| `login [--key]` | sign in with the browser, or with an API key | `mydrops login --key < key.txt` |
+| `logout` | sign out and remove the saved credentials | `mydrops logout` |
+| `whoami` | who and which workspace the CLI acts for | `mydrops whoami --json` |
+| `library` | the categories, projects, top tags and totals | `mydrops library` |
+| `search <query>` | find drops by what is in them | `mydrops search "onboarding screens" --category design` |
+| `ls` | list drops, newest first, a page at a time | `mydrops ls --project 9a1e --limit 50` |
+| `get <id>` | read one drop in full | `mydrops get 4f0c2a --from 3` |
+| `save [<url>]` | save a link, `--text`, `--text-file` or `--file` | `mydrops save https://example.com/post --project Research --tag pricing` |
+| `update <id...>` | rename, note, recategorise, tag, move, favourite, archive, pin | `mydrops update 4f0c2a --add-tag ui --archive` |
+| `trash <id...>` | move drops to the Trash (restorable for 30 days) | `mydrops trash 4f0c2a 9b1d3e` |
+| `restore <id...>` | bring drops back from the Trash | `mydrops restore 4f0c2a` |
+| `projects` | list, `create <name>`, `rename <id> <name>`, `delete <id>` | `mydrops projects create "Q1 research"` |
+| `categories` | list, `create <name>`, `update <slug>`, `delete <slug>` | `mydrops categories update recipes --description "Cooking"` |
+
+`mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file), `--after` and `--before` (YYYY-MM-DD) and `--archived`; `ls` also takes `--platform`, `--favorite`, `--sort` and `--cursor`. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
+
+`save --file` uploads a file of any size your plan allows. Over 64 MB it goes up in parts, four at a time, each part tried up to three times; if a part keeps failing, the upload is cancelled and nothing is saved. The file is read in pieces, so a large one never sits in memory whole.
+
+### For agents: `--json`
+
+Every command takes `--json`: it prints the API's JSON on stdout and nothing else. An error prints the API's error JSON (`{"error": {"code", "message", "retryable", "request_id", "fix"}}`) on stdout and a short line on stderr. `whoami --json` with nobody signed in prints `{"signed_in": false}` and exits 1. `save` and `update` take `--idempotency-key <key>` (8 to 255 characters): the same key within 24 hours answers the first result again, so a retry cannot write twice.
+
+| Exit code | Means |
+| --- | --- |
+| 0 | done |
+| 1 | an error, or not signed in |
+| 2 | bad input: an unknown command or option, or a field the API refused |
+| 3 | a plan limit was reached; the message and the upgrade link are printed |
+
+## Configuration
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `MYDROPS_API_KEY` | | an API key (`mdk_your_key_here`), made in MyDrops under Settings, Agents. It comes before any saved sign-in. |
+| `MYDROPS_API_URL` | `https://mydrops.io/api/v1` | another MyDrops server, for example a local one. Sign-in and the MCP server use its site too. |
+
+## How sign-in works
+
+`mydrops login` (and `init` when you are not signed in) reads MyDrops' sign-in endpoints from `https://mydrops.io/.well-known/oauth-authorization-server`, registers the CLI as a public client with no secret, and opens the consent page in your browser. MyDrops sends you back to a one-off address on your own machine (`http://127.0.0.1:<random port>/callback`), where the CLI is listening. PKCE and a random state keep anyone else from finishing your sign-in. The CLI asks for `mydrops:read mydrops:write offline_access`, in the workspace you pick on the consent page.
+
+Access tokens last an hour. When one expires, the CLI uses the refresh token (valid 30 days, replaced on every use) once and saves the new pair. `mydrops logout` revokes the refresh token and removes the saved credentials. To act in another workspace, sign in again and pick it.
+
+Where there is no browser (a remote shell) or no terminal (an agent's shell), use a key: set `MYDROPS_API_KEY`, or pipe one in with `mydrops login --key < key.txt`. A key is never read from the command line, where it would land in your shell history.
+
+Credentials are stored in `~/.mydrops/config.json`, readable by you only where the system allows it: an API key, or the browser sign-in's tokens and the client the CLI registered. Delete the folder to remove them.
+
+## Privacy
+
+- Requests go to `https://mydrops.io/api/v1` with your key or token, and name the client: `User-Agent: mydrops-cli/<version> (+https://github.com/mydrops-io/cli)` and `X-MyDrops-Client: cli`. MyDrops records drops added this way as added by the CLI.
+- `save --file` sends the file's name, size, SHA-256 and type to MyDrops, then the bytes to the upload address MyDrops gives back.
+- `init` writes the skills into your agents' skills folders and adds the MCP server to their settings. It runs `npx skills add mydrops-io/skills`, which fetches the skills from GitHub and, like any install with that command, tells skills.sh which skills were installed for which agents, without your key or any account detail. Set `DO_NOT_TRACK=1` or `DISABLE_TELEMETRY=1` to stop that count.
+- This CLI sends no analytics of its own.
+
+## Development
+
+Node 20 or later, no runtime dependencies.
+
+```bash
+npm install
+npm test          # tsc --strict, then node --test
+npm run build     # dist/cli.js
+node dist/cli.js --help
+```
+
+`src/api.ts` is the REST client every command shares; `src/auth.ts` is the browser sign-in; `src/init.ts`, `src/agents.ts`, `src/mcp.ts` and `src/skills-add.ts` are `init`. Every outside thing (fetch, the programs `init` starts, the browser, the terminal) comes in through `src/deps.ts`, so the tests use fakes and never reach the network or start a process. Write the test first.
+
+## Releasing
+
+See [RELEASING.md](RELEASING.md). In short: date the entry in `CHANGELOG.md`, run `npm run release:check -- --gate <path>` from a clean clone, then push a `v` tag; the release workflow publishes to npm with provenance. Until trusted publishing is set up, the owner publishes the first versions by hand with a passkey.
+
+## License
+
+MIT. The MyDrops name and logo are not covered by the MIT license.
+
+Help: mydrops@ridio.io

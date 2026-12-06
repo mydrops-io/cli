@@ -1,0 +1,51 @@
+{
+  "name": "mydrops",
+  "version": "0.1.0",
+  "description": "The MyDrops command: sign in once, add MyDrops to your coding agents (skills and the MCP server), and search, read and save drops from a terminal.",
+  "type": "module",
+  "bin": {
+    "mydrops": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node scripts/run-tests.mjs",
+    "prepare": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build && npm test",
+    "release:check": "tsc -p tsconfig.test.json && node .test-build/tools/release.js"
+  },
+  "keywords": [
+    "mydrops",
+    "bookmarks",
+    "read-later",
+    "knowledge-base",
+    "mcp",
+    "agent-skills",
+    "claude-code",
+    "codex",
+    "cursor",
+    "gemini-cli",
+    "opencode",
+    "cli"
+  ],
+  "homepage": "https://mydrops.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mydrops-io/cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mydrops-io/cli/issues",
+    "email": "mydrops@ridio.io"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}

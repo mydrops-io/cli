@@ -1,0 +1,447 @@
+// The command line, as fixed in the public contract:
+//   mydrops init | login | logout | whoami | library | search | ls | get | save | update |
+//           trash | restore | projects | categories
+// Every command takes --json (the API's JSON on stdout, nothing else) and --help.
+import { parseArgs } from "node:util";
+import type { ParseArgsConfig } from "node:util";
+
+import { AGENT_IDS } from "./agents.ts";
+import type { Query } from "./api.ts";
+
+export class UsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UsageError";
+  }
+}
+
+type Options = NonNullable<ParseArgsConfig["options"]>;
+
+export interface CommandSpec {
+  name: string;
+  usage: string;
+  summary: string;
+  examples: string[];
+  options: Options;
+  /** One line per option for --help, in the order shown. */
+  help: [string, string][];
+}
+
+const json: Options = { json: { type: "boolean", default: false } };
+const S = { type: "string" } as const;
+const B = { type: "boolean", default: false } as const;
+const M = { type: "string", multiple: true } as const;
+
+const FILTERS: [string, string][] = [
+  ["--category <slug>", "only drops in this category"],
+  ["--project <id>", "only drops in this project"],
+  ["--tag <tag>", "only drops with this tag"],
+  ["--kind <kind>", "link, note, image or file"],
+  ["--after <date>", "saved on or after this day, YYYY-MM-DD"],
+  ["--before <date>", "saved on or before this day, YYYY-MM-DD"],
+  ["--archived", "include archived drops"],
+];
+
+export const COMMANDS: CommandSpec[] = [
+  {
+    name: "init",
+    usage: "mydrops init [--key] [--project] [--no-skills] [--no-mcp] [--agent <id>...]",
+    summary: "sign in, install the MyDrops skills and add the MCP server to the coding agents on this machine",
+    examples: ["npx -y mydrops@latest init", "mydrops init --agent claude-code --agent codex", "mydrops init --no-mcp --project"],
+    options: { key: B, project: B, "no-skills": B, "no-mcp": B, agent: M, "skills-from": S },
+    help: [
+      ["--key", "sign in with an API key (asked for, hidden, or read from stdin) instead of the browser"],
+      ["--project", "install the skills into this project's folders, not your home folder"],
+      ["--no-skills", "skip the skills"],
+      ["--no-mcp", "skip the MCP server"],
+      ["--agent <id>", `only this agent, repeatable: ${AGENT_IDS.join(", ")}`],
+      ["--skills-from <dir>", "install the skills from a local copy of mydrops-io/skills"],
+    ],
+  },
+  {
+    name: "login",
+    usage: "mydrops login [--key]",
+    summary: "sign in with the browser, or with an API key, and save it to ~/.mydrops/config.json",
+    examples: ["mydrops login", "mydrops login --key", "mydrops login --key < key.txt"],
+    options: { key: B },
+    help: [["--key", "paste an API key (hidden), or pipe it on stdin, instead of the browser"]],
+  },
+  { name: "logout", usage: "mydrops logout", summary: "sign out and remove the saved credentials", examples: ["mydrops logout"], options: {}, help: [] },
+  { name: "whoami", usage: "mydrops whoami", summary: "who and which workspace the CLI acts for", examples: ["mydrops whoami", "mydrops whoami --json"], options: { ...json }, help: [] },
+  { name: "library", usage: "mydrops library", summary: "the workspace's categories, projects, top tags and totals", examples: ["mydrops library --json"], options: { ...json }, help: [] },
+  {
+    name: "search",
+    usage: "mydrops search <query> [--category --project --tag --kind --after --before --archived --limit]",
+    summary: "find drops by what is in them: titles, text, notes, words in pictures, pages of files",
+    examples: ['mydrops search "onboarding screens"', 'mydrops search pricing --category research --after 2026-11-01 --json'],
+    options: { ...json, category: S, project: S, tag: S, kind: S, after: S, before: S, archived: B, limit: S },
+    help: [...FILTERS, ["--limit <n>", "how many results, 1 to 25 (default 10)"]],
+  },
+  {
+    name: "ls",
+    usage: "mydrops ls [--category --project --tag --kind --platform --favorite --archived --after --before --sort --limit --cursor]",
+    summary: "list drops, newest first, a page at a time",
+    examples: ["mydrops ls --category design --limit 20", "mydrops ls --favorite --json"],
+    options: { ...json, category: S, project: S, tag: S, kind: S, platform: S, favorite: B, archived: B, after: S, before: S, sort: S, limit: S, cursor: S },
+    help: [
+      ...FILTERS,
+      ["--platform <name>", "only drops from this site, for example x or youtube"],
+      ["--favorite", "only favourites"],
+      ["--sort <order>", "saved_desc (default), saved_asc or updated_desc"],
+      ["--limit <n>", "how many drops, 1 to 100 (default 20)"],
+      ["--cursor <cursor>", "the next page, from the last answer"],
+    ],
+  },
+  {
+    name: "get",
+    usage: "mydrops get <id> [--from <n>]",
+    summary: "read one drop in full: its text, properties and where it came from",
+    examples: ["mydrops get 4f0c2a", "mydrops get 4f0c2a --from 3"],
+    options: { ...json, from: S },
+    help: [["--from <n>", "read on in a long file: the next_from the last answer gave, unchanged"]],
+  },
+  {
+    name: "save",
+    usage: "mydrops save [<url>] [--text <text> | --text-file <path> | --file <path>] [--title --note --category --project --tag ...]",
+    summary: "save a link, a note, research text or a file, filed into a category and project",
+    examples: [
+      "mydrops save https://example.com/article --project Research",
+      'mydrops save --text "Call the printer on Monday" --title "Printer"',
+      "mydrops save --text-file notes.md --category research --tag pricing --tag q1",
+      "mydrops save --file deck.pdf --project Redesign",
+    ],
+    options: { ...json, text: S, "text-file": S, file: S, title: S, note: S, category: S, project: S, tag: M, "idempotency-key": S },
+    help: [
+      ["--text <text>", "save text: up to 4,000 characters is a note, longer is a Markdown file"],
+      ["--text-file <path>", "save the text of this file"],
+      ["--file <path>", "upload this file"],
+      ["--title <title>", "the drop's title"],
+      ["--note <note>", "a note on the drop"],
+      ["--category <slug>", "one of the library's categories, by slug or name"],
+      ["--project <name>", "a project by id or name; a new name creates it"],
+      ["--tag <tag>", "a tag, repeatable"],
+      ["--idempotency-key <key>", "8 to 255 characters; the same key again within 24 hours answers the first save, so a retry cannot save twice"],
+    ],
+  },
+  {
+    name: "update",
+    usage: "mydrops update <id...> [--title --note --category ... --add-tag ... --remove-tag ... --add-to-project --remove-from-project --favorite/--no-favorite --archive/--unarchive --pin/--unpin]",
+    summary: "rename, note, recategorise, tag, move, favourite, archive or pin drops",
+    examples: ["mydrops update 4f0c2a --title \"Linear's sidebar\" --add-tag sidebar", "mydrops update 4f0c2a 9b1d3e --add-to-project 9a1e --archive"],
+    options: {
+      ...json,
+      title: S,
+      note: S,
+      category: M,
+      "add-tag": M,
+      "remove-tag": M,
+      "add-to-project": S,
+      "remove-from-project": S,
+      favorite: B,
+      "no-favorite": B,
+      archive: B,
+      unarchive: B,
+      pin: B,
+      unpin: B,
+      "idempotency-key": S,
+    },
+    help: [
+      ["--title <title>", "a new title (one drop only)"],
+      ["--note <note>", "a new note (one drop only)"],
+      ["--category <slug>", "the drop's categories, repeatable; replaces the ones it has"],
+      ["--add-tag <tag>", "add a tag, repeatable"],
+      ["--remove-tag <tag>", "remove a tag, repeatable"],
+      ["--add-to-project <id>", "add to a project"],
+      ["--remove-from-project <id>", "take out of a project"],
+      ["--favorite, --no-favorite", "favourite or not"],
+      ["--archive, --unarchive", "archive or bring back"],
+      ["--pin, --unpin", "pin or unpin"],
+      ["--idempotency-key <key>", "8 to 255 characters, so a retry cannot apply the change twice"],
+    ],
+  },
+  { name: "trash", usage: "mydrops trash <id...>", summary: "move drops to the Trash, where they stay restorable for 30 days (100 ids a call; more go in batches)", examples: ["mydrops trash 4f0c2a 9b1d3e"], options: { ...json }, help: [] },
+  { name: "restore", usage: "mydrops restore <id...>", summary: "bring drops back from the Trash", examples: ["mydrops restore 4f0c2a"], options: { ...json }, help: [] },
+  {
+    name: "projects",
+    usage: "mydrops projects | projects create <name> | projects rename <id> <name> | projects delete <id>",
+    summary: "list, create, rename or delete projects (deleting a project keeps its drops)",
+    examples: ["mydrops projects", 'mydrops projects create "Q1 research"', "mydrops projects rename 9a1e Redesign", "mydrops projects delete 9a1e"],
+    options: { ...json },
+    help: [],
+  },
+  {
+    name: "categories",
+    usage: "mydrops categories | categories create <name> [--description] | categories update <slug> [--name --description --auto-archive/--no-auto-archive] | categories delete <slug>",
+    summary: "list, create, change or delete categories (a deleted category's drops move to Other)",
+    examples: ["mydrops categories", 'mydrops categories create Recipes --description "Cooking and baking"', "mydrops categories update recipes --auto-archive", "mydrops categories delete recipes"],
+    options: { ...json, name: S, description: S, "auto-archive": B, "no-auto-archive": B },
+    help: [
+      ["--name <name>", "a new name (update)"],
+      ["--description <text>", "what belongs in it: MyDrops reads it when it files a drop"],
+      ["--auto-archive, --no-auto-archive", "archive its drops as they arrive, or not"],
+    ],
+  },
+];
+
+export const commandSpec = (name: string) => COMMANDS.find((c) => c.name === name);
+
+export interface Filing {
+  title?: string;
+  note?: string;
+  category?: string;
+  project?: string;
+  tags?: string[];
+}
+
+export type Parsed =
+  | { cmd: "help"; topic?: CommandSpec }
+  | { cmd: "version" }
+  | { cmd: "init"; key: boolean; project: boolean; skills: boolean; mcp: boolean; agents: string[]; skillsFrom?: string }
+  | { cmd: "login"; key: boolean }
+  | { cmd: "logout" }
+  | { cmd: "whoami"; json: boolean }
+  | { cmd: "library"; json: boolean }
+  | { cmd: "search"; json: boolean; query: Query }
+  | { cmd: "ls"; json: boolean; query: Query }
+  | { cmd: "get"; json: boolean; id: string; from?: number }
+  | { cmd: "save"; json: boolean; url?: string; text?: string; textFile?: string; file?: string; filing: Filing; idempotencyKey?: string }
+  | { cmd: "update"; json: boolean; ids: string[]; patch: Record<string, unknown>; idempotencyKey?: string }
+  | { cmd: "trash" | "restore"; json: boolean; ids: string[] }
+  | { cmd: "projects"; json: boolean; action: "list" | "create" | "rename" | "delete"; id?: string; name?: string }
+  | { cmd: "categories"; json: boolean; action: "list" | "create" | "update" | "delete"; slug?: string; body?: Record<string, unknown> };
+
+function parse(spec: CommandSpec, argv: string[]) {
+  try {
+    return parseArgs({ args: argv, options: spec.options, allowPositionals: true, strict: true });
+  } catch (e) {
+    const msg = (e as Error).message.replace(/^TypeError \[[A-Z_]+\]: /, "");
+    throw new UsageError(`${msg} Usage: ${spec.usage}`);
+  }
+}
+
+function day(name: string, v: unknown): string | undefined {
+  if (v === undefined) return undefined;
+  const s = String(v);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const d = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+  if (!d || d.toISOString().slice(0, 10) !== s) throw new UsageError(`--${name} takes a date as YYYY-MM-DD, for example 2026-12-01.`);
+  return s;
+}
+
+function whole(name: string, v: unknown, min: number): number | undefined {
+  if (v === undefined) return undefined;
+  const s = String(v);
+  if (!/^\d+$/.test(s) || Number(s) < min) throw new UsageError(`--${name} takes a whole number, ${min} or more.`);
+  return Number(s);
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+const list = (v: unknown) => (Array.isArray(v) ? (v as string[]).map((x) => x.trim()).filter(Boolean) : []);
+
+function both(values: Record<string, unknown>, on: string, off: string): boolean | undefined {
+  if (values[on] === true && values[off] === true) throw new UsageError(`Use --${on} or --${off}, not both.`);
+  return values[on] === true ? true : values[off] === true ? false : undefined;
+}
+
+function ids(spec: CommandSpec, positionals: string[], max = Infinity): string[] {
+  const out = [...new Set(positionals.map((p) => p.trim()).filter(Boolean))];
+  if (!out.length) throw new UsageError(`${spec.name} needs at least one drop id. Usage: ${spec.usage}`);
+  if (out.length > max) throw new UsageError(`${spec.name} takes at most ${max} ids at a time.`);
+  return out;
+}
+
+function idemKey(v: unknown): { idempotencyKey?: string } {
+  if (v === undefined) return {};
+  const s = String(v);
+  if (s.length < 8 || s.length > 255 || /\s/.test(s)) throw new UsageError("--idempotency-key takes 8 to 255 characters, with no spaces.");
+  return { idempotencyKey: s };
+}
+
+const isUrl = (s: string) => /^https?:\/\/\S+$/i.test(s);
+
+export function parseCli(argv: string[]): Parsed {
+  const [first, ...rest] = argv;
+  if (first === undefined || first === "--help" || first === "-h") return { cmd: "help" };
+  if (first === "help") {
+    if (!rest[0]) return { cmd: "help" };
+    const topic = commandSpec(rest[0]);
+    if (!topic) throw new UsageError(`Unknown command "${rest[0]}". Run mydrops --help.`);
+    return { cmd: "help", topic };
+  }
+  if (first === "--version" || first === "-v" || first === "version") return { cmd: "version" };
+  const spec = commandSpec(first);
+  if (!spec) throw new UsageError(`Unknown command "${first}". Run mydrops --help.`);
+  if (rest.includes("--help") || rest.includes("-h")) return { cmd: "help", topic: spec };
+  const { values, positionals } = parse(spec, rest);
+  const asJson = values.json === true;
+  const none = () => {
+    if (positionals.length) throw new UsageError(`${spec.name} takes no ${positionals.length === 1 ? "argument" : "arguments"} (got "${positionals.join(" ")}"). Usage: ${spec.usage}`);
+  };
+
+  switch (spec.name) {
+    case "init": {
+      none();
+      const agents = list(values.agent);
+      const unknown = agents.filter((a) => !AGENT_IDS.includes(a));
+      if (unknown.length) throw new UsageError(`Unknown agent "${unknown[0]}". Agents: ${AGENT_IDS.join(", ")}.`);
+      return {
+        cmd: "init",
+        key: values.key === true,
+        project: values.project === true,
+        skills: values["no-skills"] !== true,
+        mcp: values["no-mcp"] !== true,
+        agents: [...new Set(agents)],
+        ...(str(values["skills-from"]) ? { skillsFrom: str(values["skills-from"]) } : {}),
+      };
+    }
+    case "login":
+      none();
+      return { cmd: "login", key: values.key === true };
+    case "logout":
+      none();
+      return { cmd: "logout" };
+    case "whoami":
+    case "library":
+      none();
+      return { cmd: spec.name, json: asJson };
+    case "search": {
+      const q = positionals.join(" ").trim();
+      if (!q) throw new UsageError(`search needs what to look for. Usage: ${spec.usage}`);
+      return {
+        cmd: "search",
+        json: asJson,
+        query: {
+          q,
+          category: str(values.category),
+          project: str(values.project),
+          tag: str(values.tag),
+          kind: str(values.kind),
+          saved_after: day("after", values.after),
+          saved_before: day("before", values.before),
+          include_archived: values.archived === true ? true : undefined,
+          limit: whole("limit", values.limit, 1),
+        },
+      };
+    }
+    case "ls":
+      none();
+      return {
+        cmd: "ls",
+        json: asJson,
+        query: {
+          category: str(values.category),
+          project: str(values.project),
+          tag: str(values.tag),
+          kind: str(values.kind),
+          platform: str(values.platform),
+          favorite: values.favorite === true ? true : undefined,
+          archived: values.archived === true ? true : undefined,
+          saved_after: day("after", values.after),
+          saved_before: day("before", values.before),
+          sort: str(values.sort),
+          limit: whole("limit", values.limit, 1),
+          cursor: str(values.cursor),
+        },
+      };
+    case "get": {
+      if (positionals.length !== 1) throw new UsageError(`get takes one drop id. Usage: ${spec.usage}`);
+      const from = whole("from", values.from, 0);
+      return { cmd: "get", json: asJson, id: positionals[0]!, ...(from !== undefined ? { from } : {}) };
+    }
+    case "save": {
+      if (positionals.length > 1) throw new UsageError(`save takes one link at a time. Usage: ${spec.usage}`);
+      const url = positionals[0]?.trim();
+      if (url !== undefined && !isUrl(url)) throw new UsageError(`"${url}" is not a link (https://...). To save text, use --text.`);
+      const text = str(values.text);
+      const textFile = str(values["text-file"]);
+      const file = str(values.file);
+      const sources = [text !== undefined, textFile !== undefined, file !== undefined].filter(Boolean).length;
+      if (sources > 1) throw new UsageError("Use one of --text, --text-file or --file.");
+      if (file !== undefined && url) throw new UsageError("Save a link or a file, not both.");
+      if (!url && !sources) throw new UsageError(`save needs a link, --text, --text-file or --file. Usage: ${spec.usage}`);
+      if (text !== undefined && !text.trim()) throw new UsageError("--text is empty.");
+      const tags = list(values.tag);
+      if (tags.length > 20) throw new UsageError("A drop takes at most 20 tags.");
+      const filing: Filing = {
+        ...(str(values.title) ? { title: str(values.title) } : {}),
+        ...(str(values.note) ? { note: str(values.note) } : {}),
+        ...(str(values.category) ? { category: str(values.category) } : {}),
+        ...(str(values.project) ? { project: str(values.project) } : {}),
+        ...(tags.length ? { tags } : {}),
+      };
+      return { cmd: "save", json: asJson, ...(url ? { url } : {}), ...(text !== undefined ? { text } : {}), ...(textFile ? { textFile } : {}), ...(file ? { file } : {}), filing, ...idemKey(values["idempotency-key"]) };
+    }
+    case "update": {
+      const list_ = ids(spec, positionals, 100);
+      const patch: Record<string, unknown> = {};
+      if (values.title !== undefined) patch.title = values.title;
+      if (values.note !== undefined) patch.note = values.note;
+      if ((patch.title !== undefined || patch.note !== undefined) && list_.length > 1) throw new UsageError("--title and --note change one drop at a time.");
+      const cats = list(values.category);
+      if (cats.length) patch.categories = cats;
+      const add = list(values["add-tag"]);
+      const remove = list(values["remove-tag"]);
+      if (add.length) patch.add_tags = add;
+      if (remove.length) patch.remove_tags = remove;
+      if (str(values["add-to-project"])) patch.add_to_project = str(values["add-to-project"]);
+      if (str(values["remove-from-project"])) patch.remove_from_project = str(values["remove-from-project"]);
+      const favorite = both(values, "favorite", "no-favorite");
+      const archived = both(values, "archive", "unarchive");
+      const pinned = both(values, "pin", "unpin");
+      if (favorite !== undefined) patch.favorite = favorite;
+      if (archived !== undefined) patch.archived = archived;
+      if (pinned !== undefined) patch.pinned = pinned;
+      if (!Object.keys(patch).length) throw new UsageError(`update needs at least one change. Usage: ${spec.usage}`);
+      return { cmd: "update", json: asJson, ids: list_, patch, ...idemKey(values["idempotency-key"]) };
+    }
+    case "trash":
+    case "restore":
+      return { cmd: spec.name, json: asJson, ids: ids(spec, positionals) };
+    case "projects": {
+      const [action, ...args] = positionals;
+      if (action === undefined) return { cmd: "projects", json: asJson, action: "list" };
+      if (action === "create") {
+        const name = args.join(" ").trim();
+        if (!name) throw new UsageError('projects create needs a name, for example: mydrops projects create "Q1 research"');
+        return { cmd: "projects", json: asJson, action, name };
+      }
+      if (action === "rename") {
+        const [id, ...words] = args;
+        const name = words.join(" ").trim();
+        if (!id || !name) throw new UsageError("projects rename needs the project's id and its new name: mydrops projects rename <id> <name>");
+        return { cmd: "projects", json: asJson, action, id, name };
+      }
+      if (action === "delete") {
+        if (args.length !== 1) throw new UsageError("projects delete takes one project id: mydrops projects delete <id>");
+        return { cmd: "projects", json: asJson, action, id: args[0] };
+      }
+      throw new UsageError(`Unknown projects action "${action}". Usage: ${spec.usage}`);
+    }
+    case "categories": {
+      const [action, ...args] = positionals;
+      const autoArchive = both(values, "auto-archive", "no-auto-archive");
+      const description = str(values.description);
+      if (action === undefined) return { cmd: "categories", json: asJson, action: "list" };
+      if (action === "create") {
+        const name = args.join(" ").trim();
+        if (!name) throw new UsageError('categories create needs a name, for example: mydrops categories create Recipes --description "Cooking and baking"');
+        return { cmd: "categories", json: asJson, action, body: { name, ...(description !== undefined ? { description } : {}), ...(autoArchive !== undefined ? { auto_archive: autoArchive } : {}) } };
+      }
+      if (action === "update") {
+        if (args.length !== 1) throw new UsageError("categories update takes one category slug: mydrops categories update <slug> [--name --description --auto-archive]");
+        const body: Record<string, unknown> = {};
+        if (str(values.name)) body.name = str(values.name);
+        if (description !== undefined) body.description = description;
+        if (autoArchive !== undefined) body.auto_archive = autoArchive;
+        if (!Object.keys(body).length) throw new UsageError("categories update needs --name, --description, --auto-archive or --no-auto-archive.");
+        return { cmd: "categories", json: asJson, action, slug: args[0], body };
+      }
+      if (action === "delete") {
+        if (args.length !== 1) throw new UsageError("categories delete takes one category slug: mydrops categories delete <slug>");
+        return { cmd: "categories", json: asJson, action, slug: args[0] };
+      }
+      throw new UsageError(`Unknown categories action "${action}". Usage: ${spec.usage}`);
+    }
+  }
+  throw new UsageError(`Unknown command "${first}". Run mydrops --help.`);
+}
