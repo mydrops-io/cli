@@ -86,7 +86,7 @@ export const COMMANDS: CommandSpec[] = [
     help: [
       ...FILTERS,
       ["--platform <name>", "only drops from this site, for example x or youtube"],
-      ["--favorite", "only favourites"],
+      ["--favorite", "only favorites"],
       ["--sort <order>", "saved_desc (default), saved_asc or updated_desc"],
       ["--limit <n>", "how many drops, 1 to 100 (default 20)"],
       ["--cursor <cursor>", "the next page, from the last answer"],
@@ -126,7 +126,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "update",
     usage: "mydrops update <id...> [--title --note --category ... --add-tag ... --remove-tag ... --add-to-project --remove-from-project --favorite/--no-favorite --archive/--unarchive --pin/--unpin]",
-    summary: "rename, note, recategorise, tag, move, favourite, archive or pin drops",
+    summary: "rename, note, recategorize, tag, move, favorite, archive or pin drops",
     examples: ["mydrops update 4f0c2a --title \"Linear's sidebar\" --add-tag sidebar", "mydrops update 4f0c2a 9b1d3e --add-to-project 9a1e --archive"],
     options: {
       ...json,
@@ -153,7 +153,7 @@ export const COMMANDS: CommandSpec[] = [
       ["--remove-tag <tag>", "remove a tag, repeatable"],
       ["--add-to-project <id>", "add to a project"],
       ["--remove-from-project <id>", "take out of a project"],
-      ["--favorite, --no-favorite", "favourite or not"],
+      ["--favorite, --no-favorite", "favorite or not"],
       ["--archive, --unarchive", "archive or bring back"],
       ["--pin, --unpin", "pin or unpin"],
       ["--idempotency-key <key>", "8 to 255 characters, so a retry cannot apply the change twice"],

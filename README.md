@@ -50,7 +50,7 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 | `ls` | list drops, newest first, a page at a time | `mydrops ls --project 9a1e --limit 50` |
 | `get <id>` | read one drop in full | `mydrops get 4f0c2a --from 3` |
 | `save [<url>]` | save a link, `--text`, `--text-file` or `--file` | `mydrops save https://example.com/post --project Research --tag pricing` |
-| `update <id...>` | rename, note, recategorise, tag, move, favourite, archive, pin | `mydrops update 4f0c2a --add-tag ui --archive` |
+| `update <id...>` | rename, note, recategorize, tag, move, favorite, archive, pin | `mydrops update 4f0c2a --add-tag ui --archive` |
 | `trash <id...>` | move drops to the Trash (restorable for 30 days) | `mydrops trash 4f0c2a 9b1d3e` |
 | `restore <id...>` | bring drops back from the Trash | `mydrops restore 4f0c2a` |
 | `projects` | list, `create <name>`, `rename <id> <name>`, `delete <id>` | `mydrops projects create "Q1 research"` |
