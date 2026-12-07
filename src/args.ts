@@ -39,7 +39,7 @@ const FILTERS: [string, string][] = [
   ["--kind <kind>", "link, note, image or file"],
   ["--after <date>", "saved on or after this day, YYYY-MM-DD"],
   ["--before <date>", "saved on or before this day, YYYY-MM-DD"],
-  ["--archived", "include archived drops"],
+  ["--color <name>", "only drops with this row color, repeatable (any of them): a preset such as red or blue, or your own by name"],
 ];
 
 export const COMMANDS: CommandSpec[] = [
@@ -71,18 +71,18 @@ export const COMMANDS: CommandSpec[] = [
   { name: "library", usage: "mydrops library", summary: "the workspace's categories, projects, top tags and totals", examples: ["mydrops library --json"], options: { ...json }, help: [] },
   {
     name: "search",
-    usage: "mydrops search <query> [--category --project --tag --kind --after --before --archived --limit]",
+    usage: "mydrops search <query> [--category --project --tag --kind --color --after --before --limit]",
     summary: "find drops by what is in them: titles, text, notes, words in pictures, pages of files",
     examples: ['mydrops search "onboarding screens"', 'mydrops search pricing --category research --after 2026-11-01 --json'],
-    options: { ...json, category: S, project: S, tag: S, kind: S, after: S, before: S, archived: B, limit: S },
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, after: S, before: S, archived: B, limit: S },
     help: [...FILTERS, ["--limit <n>", "how many results, 1 to 25 (default 10)"]],
   },
   {
     name: "ls",
-    usage: "mydrops ls [--category --project --tag --kind --platform --favorite --archived --after --before --sort --limit --cursor]",
+    usage: "mydrops ls [--category --project --tag --kind --color --platform --favorite --after --before --sort --limit --cursor]",
     summary: "list drops, newest first, a page at a time",
     examples: ["mydrops ls --category design --limit 20", "mydrops ls --favorite --json"],
-    options: { ...json, category: S, project: S, tag: S, kind: S, platform: S, favorite: B, archived: B, after: S, before: S, sort: S, limit: S, cursor: S },
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, platform: S, favorite: B, archived: B, after: S, before: S, sort: S, limit: S, cursor: S },
     help: [
       ...FILTERS,
       ["--platform <name>", "only drops from this site, for example x or youtube"],
@@ -125,9 +125,9 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "update",
-    usage: "mydrops update <id...> [--title --note --category ... --add-tag ... --remove-tag ... --add-to-project --remove-from-project --favorite/--no-favorite --archive/--unarchive --pin/--unpin]",
-    summary: "rename, note, recategorize, tag, move, favorite, archive or pin drops",
-    examples: ["mydrops update 4f0c2a --title \"Linear's sidebar\" --add-tag sidebar", "mydrops update 4f0c2a 9b1d3e --add-to-project 9a1e --archive"],
+    usage: "mydrops update <id...> [--title --note --category ... --add-tag ... --remove-tag ... --add-to-project --remove-from-project --favorite/--no-favorite --pin/--unpin --color/--clear-color]",
+    summary: "rename, note, recategorize, tag, move, favorite, pin or color drops",
+    examples: ["mydrops update 4f0c2a --title \"Linear's sidebar\" --add-tag sidebar", "mydrops update 4f0c2a 9b1d3e --add-to-project 9a1e --pin"],
     options: {
       ...json,
       title: S,
@@ -143,6 +143,8 @@ export const COMMANDS: CommandSpec[] = [
       unarchive: B,
       pin: B,
       unpin: B,
+      color: S,
+      "clear-color": B,
       "idempotency-key": S,
     },
     help: [
@@ -154,8 +156,9 @@ export const COMMANDS: CommandSpec[] = [
       ["--add-to-project <id>", "add to a project"],
       ["--remove-from-project <id>", "take out of a project"],
       ["--favorite, --no-favorite", "favorite or not"],
-      ["--archive, --unarchive", "archive or bring back"],
       ["--pin, --unpin", "pin or unpin"],
+      ["--color <name>", "a row color: a preset such as red or blue, or your own by name"],
+      ["--clear-color", "take the row color off"],
       ["--idempotency-key <key>", "8 to 255 characters, so a retry cannot apply the change twice"],
     ],
   },
@@ -171,14 +174,13 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "categories",
-    usage: "mydrops categories | categories create <name> [--description] | categories update <slug> [--name --description --auto-archive/--no-auto-archive] | categories delete <slug>",
+    usage: "mydrops categories | categories create <name> [--description] | categories update <slug> [--name --description] | categories delete <slug>",
     summary: "list, create, change or delete categories (a deleted category's drops move to Other)",
-    examples: ["mydrops categories", 'mydrops categories create Recipes --description "Cooking and baking"', "mydrops categories update recipes --auto-archive", "mydrops categories delete recipes"],
+    examples: ["mydrops categories", 'mydrops categories create Recipes --description "Cooking and baking"', "mydrops categories update recipes --name Cooking", "mydrops categories delete recipes"],
     options: { ...json, name: S, description: S, "auto-archive": B, "no-auto-archive": B },
     help: [
       ["--name <name>", "a new name (update)"],
       ["--description <text>", "what belongs in it: MyDrops reads it when it files a drop"],
-      ["--auto-archive, --no-auto-archive", "archive its drops as they arrive, or not"],
     ],
   },
 ];
@@ -193,6 +195,19 @@ export interface Filing {
   tags?: string[];
 }
 
+/**
+ * Archive was removed from MyDrops (07/12/2026). Its flags are still taken for one release, so no
+ * script breaks, but they do nothing: they are not sent, and `main` says so once on stderr.
+ */
+export const ARCHIVE_FLAGS = ["archived", "archive", "unarchive", "auto-archive", "no-auto-archive"] as const;
+
+export const archiveGone = (flag: string) => `Archive was removed from MyDrops, so ${flag} does nothing.`;
+
+function ignoredOf(values: Record<string, unknown>): { ignored?: string[] } {
+  const used = ARCHIVE_FLAGS.filter((f) => values[f] === true).map((f) => `--${f}`);
+  return used.length ? { ignored: used } : {};
+}
+
 export type Parsed =
   | { cmd: "help"; topic?: CommandSpec }
   | { cmd: "version" }
@@ -201,14 +216,14 @@ export type Parsed =
   | { cmd: "logout" }
   | { cmd: "whoami"; json: boolean }
   | { cmd: "library"; json: boolean }
-  | { cmd: "search"; json: boolean; query: Query }
-  | { cmd: "ls"; json: boolean; query: Query }
+  | { cmd: "search"; json: boolean; query: Query; ignored?: string[] }
+  | { cmd: "ls"; json: boolean; query: Query; ignored?: string[] }
   | { cmd: "get"; json: boolean; id: string; from?: number }
   | { cmd: "save"; json: boolean; url?: string; text?: string; textFile?: string; file?: string; filing: Filing; idempotencyKey?: string }
-  | { cmd: "update"; json: boolean; ids: string[]; patch: Record<string, unknown>; idempotencyKey?: string }
+  | { cmd: "update"; json: boolean; ids: string[]; patch: Record<string, unknown>; idempotencyKey?: string; ignored?: string[] }
   | { cmd: "trash" | "restore"; json: boolean; ids: string[] }
   | { cmd: "projects"; json: boolean; action: "list" | "create" | "rename" | "delete"; id?: string; name?: string }
-  | { cmd: "categories"; json: boolean; action: "list" | "create" | "update" | "delete"; slug?: string; body?: Record<string, unknown> };
+  | { cmd: "categories"; json: boolean; action: "list" | "create" | "update" | "delete"; slug?: string; body?: Record<string, unknown>; ignored?: string[] };
 
 function parse(spec: CommandSpec, argv: string[]) {
   try {
@@ -237,6 +252,12 @@ function whole(name: string, v: unknown, min: number): number | undefined {
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]).map((x) => x.trim()).filter(Boolean) : []);
+
+/** Row colors to filter by, any of them: one value, or several joined with commas as the API takes them. */
+function colorFilter(v: unknown): string | undefined {
+  const names = (Array.isArray(v) ? v : v === undefined ? [] : [v]).map((x) => String(x).trim()).filter(Boolean);
+  return names.length ? names.join(",") : undefined;
+}
 
 function both(values: Record<string, unknown>, on: string, off: string): boolean | undefined {
   if (values[on] === true && values[off] === true) throw new UsageError(`Use --${on} or --${off}, not both.`);
@@ -316,11 +337,12 @@ export function parseCli(argv: string[]): Parsed {
           project: str(values.project),
           tag: str(values.tag),
           kind: str(values.kind),
+          color: colorFilter(values.color),
           saved_after: day("after", values.after),
           saved_before: day("before", values.before),
-          include_archived: values.archived === true ? true : undefined,
           limit: whole("limit", values.limit, 1),
         },
+        ...ignoredOf(values),
       };
     }
     case "ls":
@@ -333,15 +355,16 @@ export function parseCli(argv: string[]): Parsed {
           project: str(values.project),
           tag: str(values.tag),
           kind: str(values.kind),
+          color: colorFilter(values.color),
           platform: str(values.platform),
           favorite: values.favorite === true ? true : undefined,
-          archived: values.archived === true ? true : undefined,
           saved_after: day("after", values.after),
           saved_before: day("before", values.before),
           sort: str(values.sort),
           limit: whole("limit", values.limit, 1),
           cursor: str(values.cursor),
         },
+        ...ignoredOf(values),
       };
     case "get": {
       if (positionals.length !== 1) throw new UsageError(`get takes one drop id. Usage: ${spec.usage}`);
@@ -386,13 +409,17 @@ export function parseCli(argv: string[]): Parsed {
       if (str(values["add-to-project"])) patch.add_to_project = str(values["add-to-project"]);
       if (str(values["remove-from-project"])) patch.remove_from_project = str(values["remove-from-project"]);
       const favorite = both(values, "favorite", "no-favorite");
-      const archived = both(values, "archive", "unarchive");
+      both(values, "archive", "unarchive");
       const pinned = both(values, "pin", "unpin");
       if (favorite !== undefined) patch.favorite = favorite;
-      if (archived !== undefined) patch.archived = archived;
       if (pinned !== undefined) patch.pinned = pinned;
-      if (!Object.keys(patch).length) throw new UsageError(`update needs at least one change. Usage: ${spec.usage}`);
-      return { cmd: "update", json: asJson, ids: list_, patch, ...idemKey(values["idempotency-key"]) };
+      const color = str(values.color);
+      if (color !== undefined && values["clear-color"] === true) throw new UsageError("Use --color or --clear-color, not both.");
+      if (color !== undefined) patch.color = color;
+      else if (values["clear-color"] === true) patch.color = null;
+      const ignored = ignoredOf(values);
+      if (!Object.keys(patch).length && !ignored.ignored) throw new UsageError(`update needs at least one change. Usage: ${spec.usage}`);
+      return { cmd: "update", json: asJson, ids: list_, patch, ...idemKey(values["idempotency-key"]), ...ignored };
     }
     case "trash":
     case "restore":
@@ -419,22 +446,22 @@ export function parseCli(argv: string[]): Parsed {
     }
     case "categories": {
       const [action, ...args] = positionals;
-      const autoArchive = both(values, "auto-archive", "no-auto-archive");
+      both(values, "auto-archive", "no-auto-archive");
+      const ignored = ignoredOf(values);
       const description = str(values.description);
       if (action === undefined) return { cmd: "categories", json: asJson, action: "list" };
       if (action === "create") {
         const name = args.join(" ").trim();
         if (!name) throw new UsageError('categories create needs a name, for example: mydrops categories create Recipes --description "Cooking and baking"');
-        return { cmd: "categories", json: asJson, action, body: { name, ...(description !== undefined ? { description } : {}), ...(autoArchive !== undefined ? { auto_archive: autoArchive } : {}) } };
+        return { cmd: "categories", json: asJson, action, body: { name, ...(description !== undefined ? { description } : {}) }, ...ignored };
       }
       if (action === "update") {
-        if (args.length !== 1) throw new UsageError("categories update takes one category slug: mydrops categories update <slug> [--name --description --auto-archive]");
+        if (args.length !== 1) throw new UsageError("categories update takes one category slug: mydrops categories update <slug> [--name --description]");
         const body: Record<string, unknown> = {};
         if (str(values.name)) body.name = str(values.name);
         if (description !== undefined) body.description = description;
-        if (autoArchive !== undefined) body.auto_archive = autoArchive;
-        if (!Object.keys(body).length) throw new UsageError("categories update needs --name, --description, --auto-archive or --no-auto-archive.");
-        return { cmd: "categories", json: asJson, action, slug: args[0], body };
+        if (!Object.keys(body).length) throw new UsageError("categories update needs --name or --description.");
+        return { cmd: "categories", json: asJson, action, slug: args[0], body, ...ignored };
       }
       if (action === "delete") {
         if (args.length !== 1) throw new UsageError("categories delete takes one category slug: mydrops categories delete <slug>");

@@ -2,6 +2,12 @@
 
 Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published by pushing its tag; see [RELEASING.md](RELEASING.md).
 
+## 0.2.0 (07/12/2026)
+
+- Row colors: `--color <name>` filters `search` and `ls` (repeat it for any of several), and `update` takes `--color <name>` to set a drop's row color and `--clear-color` to take it off. A color is a preset (red, orange, yellow, green, teal, blue, purple, pink, gray) or one of your library's own, by name.
+- The help and messages use US spelling (favorite, recategorize).
+- Archive was removed from MyDrops. `--archived` (`search`, `ls`), `--archive` and `--unarchive` (`update`), and `--auto-archive` and `--no-auto-archive` (`categories`) are still accepted, so scripts keep working, but they do nothing: they are no longer sent, and each one prints "Archive was removed from MyDrops, so --archive does nothing." on stderr. `update` with only one of them changes nothing and exits 0. They leave the help now, and the next release removes them.
+
 ## 0.1.0 (06/12/2026)
 
 - `mydrops init`: signs you in (with `MYDROPS_API_KEY`, saved credentials, a pasted key, or the browser), installs the MyDrops skills (`mydrops-find`, `mydrops-save`, `mydrops-organize`) and adds the MyDrops MCP server to Claude Code, Cursor, Codex, Gemini CLI, GitHub Copilot, OpenCode, Antigravity CLI and Devin Desktop.

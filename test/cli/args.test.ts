@@ -37,7 +37,9 @@ describe("parseCli", () => {
     assert.deepEqual(p, {
       cmd: "search",
       json: true,
-      query: { q: "onboarding screens", category: "design", project: undefined, tag: undefined, kind: undefined, saved_after: "2026-11-01", saved_before: "2026-12-01", include_archived: true, limit: 5 },
+      query: { q: "onboarding screens", category: "design", project: undefined, tag: undefined, kind: undefined, color: undefined, saved_after: "2026-11-01", saved_before: "2026-12-01", limit: 5 },
+      // Archive is gone: --archived is taken and does nothing, with a warning.
+      ignored: ["--archived"],
     });
     bad(["search"], /needs what to look for/);
     bad(["search", "x", "--after", "01/11/2026"], /YYYY-MM-DD/);
@@ -51,6 +53,10 @@ describe("parseCli", () => {
     assert.equal(p.query.platform, "x");
     assert.equal(p.query.cursor, "c2");
     assert.equal(p.query.archived, undefined);
+    const a = parseCli(["ls", "--archived"]);
+    assert.ok(a.cmd === "ls");
+    assert.equal(a.query.archived, undefined);
+    assert.deepEqual(a.ignored, ["--archived"]);
     bad(["ls", "stray"], /takes no argument/);
   });
 
@@ -76,8 +82,11 @@ describe("parseCli", () => {
       cmd: "update",
       json: false,
       ids: ["d1", "d2"],
-      patch: { categories: ["design"], add_tags: ["a"], remove_tags: ["b"], add_to_project: "p1", favorite: false, archived: true, pinned: true },
+      patch: { categories: ["design"], add_tags: ["a"], remove_tags: ["b"], add_to_project: "p1", favorite: false, pinned: true },
+      ignored: ["--archive"],
     });
+    // Only an Archive flag: nothing to change, said once, and no error.
+    assert.deepEqual(parseCli(["update", "d1", "--unarchive"]), { cmd: "update", json: false, ids: ["d1"], patch: {}, ignored: ["--unarchive"] });
     bad(["update", "d1", "d2", "--title", "T"], /one drop at a time/);
     bad(["update", "d1"], /at least one change/);
     bad(["update", "d1", "--pin", "--unpin"], /not both/);
@@ -91,7 +100,8 @@ describe("parseCli", () => {
     assert.deepEqual(parseCli(["projects", "delete", "p1"]), { cmd: "projects", json: false, action: "delete", id: "p1" });
     bad(["projects", "explode"]);
     assert.deepEqual(parseCli(["categories", "create", "Recipes", "--description", "Food"]), { cmd: "categories", json: false, action: "create", body: { name: "Recipes", description: "Food" } });
-    assert.deepEqual(parseCli(["categories", "update", "recipes", "--no-auto-archive"]), { cmd: "categories", json: false, action: "update", slug: "recipes", body: { auto_archive: false } });
+    assert.deepEqual(parseCli(["categories", "update", "recipes", "--name", "Food", "--no-auto-archive"]), { cmd: "categories", json: false, action: "update", slug: "recipes", body: { name: "Food" }, ignored: ["--no-auto-archive"] });
+    assert.deepEqual(parseCli(["categories", "create", "Recipes", "--auto-archive"]), { cmd: "categories", json: false, action: "create", body: { name: "Recipes" }, ignored: ["--auto-archive"] });
     bad(["categories", "update", "recipes"], /needs --name/);
   });
 
@@ -113,5 +123,21 @@ describe("parseCli", () => {
   it("refuses an unknown command or option", () => {
     bad(["nope"], /Unknown command/);
     bad(["ls", "--colour", "red"]);
+  });
+
+  // Row colors: a filter on search and ls (any of them), and a color to set or clear on update.
+  it("reads --color on search and ls, repeatable, as one comma-separated filter", () => {
+    const s = parseCli(["search", "pricing", "--color", "red"]);
+    assert.ok(s.cmd === "search");
+    assert.equal(s.query.color, "red");
+    const l = parseCli(["ls", "--color", "red", "--color", "Client work"]);
+    assert.ok(l.cmd === "ls");
+    assert.equal(l.query.color, "red,Client work");
+  });
+
+  it("sets a color with --color and clears it with --clear-color on update", () => {
+    assert.deepEqual(parseCli(["update", "d1", "--color", "red"]), { cmd: "update", json: false, ids: ["d1"], patch: { color: "red" } });
+    assert.deepEqual(parseCli(["update", "d1", "--clear-color"]), { cmd: "update", json: false, ids: ["d1"], patch: { color: null } });
+    bad(["update", "d1", "--color", "red", "--clear-color"], /not both/);
   });
 });

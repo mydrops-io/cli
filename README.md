@@ -50,13 +50,13 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 | `ls` | list drops, newest first, a page at a time | `mydrops ls --project 9a1e --limit 50` |
 | `get <id>` | read one drop in full | `mydrops get 4f0c2a --from 3` |
 | `save [<url>]` | save a link, `--text`, `--text-file` or `--file` | `mydrops save https://example.com/post --project Research --tag pricing` |
-| `update <id...>` | rename, note, recategorize, tag, move, favorite, archive, pin | `mydrops update 4f0c2a --add-tag ui --archive` |
+| `update <id...>` | rename, note, recategorize, tag, move, favorite, pin, color | `mydrops update 4f0c2a --add-tag ui --color red` |
 | `trash <id...>` | move drops to the Trash (restorable for 30 days) | `mydrops trash 4f0c2a 9b1d3e` |
 | `restore <id...>` | bring drops back from the Trash | `mydrops restore 4f0c2a` |
 | `projects` | list, `create <name>`, `rename <id> <name>`, `delete <id>` | `mydrops projects create "Q1 research"` |
 | `categories` | list, `create <name>`, `update <slug>`, `delete <slug>` | `mydrops categories update recipes --description "Cooking"` |
 
-`mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file), `--after` and `--before` (YYYY-MM-DD) and `--archived`; `ls` also takes `--platform`, `--favorite`, `--sort` and `--cursor`. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
+`mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file), `--after` and `--before` (YYYY-MM-DD) and `--color` (a row color: a preset such as `red`, or your own by name; repeat it for any of several); `ls` also takes `--platform`, `--favorite`, `--sort` and `--cursor`. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
 
 `save --file` uploads a file of any size your plan allows. Over 64 MB it goes up in parts, four at a time, each part tried up to three times; if a part keeps failing, the upload is cancelled and nothing is saved. The file is read in pieces, so a large one never sits in memory whole.
 

@@ -156,7 +156,7 @@ export interface Category {
 }
 
 export function categoryLines(c: Category): string[] {
-  const lines = [`${one(c.slug)}  ${one(c.name)}, ${n(c.count ?? 0)} drop${c.count === 1 ? "" : "s"}${c.auto_archive ? ", archived as they arrive" : ""}`];
+  const lines = [`${one(c.slug)}  ${one(c.name)}, ${n(c.count ?? 0)} drop${c.count === 1 ? "" : "s"}`];
   if (one(c.description)) lines.push(`  ${one(c.description)}`);
   return lines;
 }

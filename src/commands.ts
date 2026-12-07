@@ -275,6 +275,8 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
       return EXIT.ok;
     }
     case "update": {
+      // Only an Archive flag (removed, warned in main): nothing to change.
+      if (!Object.keys(p.patch).length) return EXIT.ok;
       const body = await api.post<{ drops?: Card[] }>("/drops/bulk", { ids: p.ids, patch: p.patch }, p.idempotencyKey);
       const drops = body?.drops ?? [];
       print(body, () => [`Updated ${drops.length} drop${drops.length === 1 ? "" : "s"}.`, ...drops.flatMap(cardLines), ...notFound(p.ids, drops.map((d) => d.id ?? ""))]);

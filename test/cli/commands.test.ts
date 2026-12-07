@@ -169,12 +169,29 @@ describe("save", () => {
 
 describe("write commands", () => {
   it("update sends one bulk write with update_drops' fields and names ids it did not find", async () => {
-    const { d, out, seen } = signedIn([at("POST", "/drops/bulk", () => json(200, { drops: [CARD] }))]);
+    const { d, out, err, seen } = signedIn([at("POST", "/drops/bulk", () => json(200, { drops: [CARD] }))]);
     assert.equal(await main(["update", "d1", "d9", "--add-tag", "ui", "--archive", "--idempotency-key", "upd-retry-1"], d), EXIT.ok);
-    assert.deepEqual(JSON.parse(seen[0]!.body!), { ids: ["d1", "d9"], patch: { add_tags: ["ui"], archived: true } });
+    // Archive is gone: --archive is not sent, and stderr says so.
+    assert.deepEqual(JSON.parse(seen[0]!.body!), { ids: ["d1", "d9"], patch: { add_tags: ["ui"] } });
+    assert.match(err.join("\n"), /Archive was removed from MyDrops, so --archive does nothing/);
     assert.equal(seen[0]!.headers["Idempotency-Key"], "upd-retry-1");
     assert.equal(out[0], "Updated 1 drop.");
     assert.equal(out.at(-1), "Not found in this workspace: d9");
+  });
+
+  it("update sends a color, and --clear-color sends null", async () => {
+    const { d, seen } = signedIn([at("POST", "/drops/bulk", () => json(200, { drops: [CARD] }))]);
+    assert.equal(await main(["update", "d1", "--color", "Client work"], d), EXIT.ok);
+    assert.deepEqual(JSON.parse(seen[0]!.body!), { ids: ["d1"], patch: { color: "Client work" } });
+    assert.equal(await main(["update", "d1", "--clear-color"], d), EXIT.ok);
+    assert.deepEqual(JSON.parse(seen[1]!.body!), { ids: ["d1"], patch: { color: null } });
+  });
+
+  it("update with only an Archive flag says so, calls nothing and exits 0", async () => {
+    const { d, err, seen } = signedIn([]);
+    assert.equal(await main(["update", "d1", "--archive"], d), EXIT.ok);
+    assert.equal(seen.length, 0);
+    assert.match(err.join("\n"), /--archive does nothing/);
   });
 
   it("trash is one bulk-delete call, and more than 100 ids go in batches", async () => {

@@ -31,6 +31,22 @@ describe("main", () => {
     assert.match(text, /mydrops save --file deck\.pdf/);
   });
 
+  it("help no longer offers Archive (removed 2026-12-07)", async () => {
+    for (const name of ["search", "ls", "update", "categories"]) {
+      const { d, out } = fakeDeps();
+      await main([name, "--help"], d);
+      assert.doesNotMatch(out.join("\n"), /archiv/i, name);
+    }
+  });
+
+  it("help offers --color on search, ls and update", async () => {
+    for (const name of ["search", "ls", "update"]) {
+      const { d, out } = fakeDeps();
+      await main([name, "--help"], d);
+      assert.match(out.join("\n"), /--color <name>/, name);
+    }
+  });
+
   it("prints the package's version, kept equal to package.json", async () => {
     const { d, out } = fakeDeps();
     await main(["--version"], d);
