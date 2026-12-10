@@ -12,8 +12,8 @@ import type { Filing, Parsed } from "./args.ts";
 import type { Credentials } from "./config.ts";
 import type { Deps } from "./deps.ts";
 import { EXIT } from "./deps.ts";
-import { cardLines, categoryLines, dropLines, libraryLines, listLines, meLines, one, projectLine, searchLines, titleOf } from "./format.ts";
-import type { Card, Category, Drop, Library, Me, Page, Project } from "./format.ts";
+import { cardLines, categoryLines, changesLines, colorLine, dropLines, libraryLines, meLines, one, projectLine, relatedLines, searchLines, titleOf, viewLines } from "./format.ts";
+import type { Card, Category, Color, Drop, Library, Me, Page, Project, Related, SearchBody, View } from "./format.ts";
 import { credentialsLine } from "./signin.ts";
 
 /** A failure the person can act on, printed as it is (exit 1). */
@@ -30,6 +30,8 @@ interface Saved {
   drop?: Card;
   created?: boolean;
   filed?: { category?: string | null; project?: string | null; tags?: string[]; by?: string };
+  read_status?: string;
+  read_expected_by?: string;
 }
 
 const MIME: Record<string, string> = {
@@ -72,7 +74,11 @@ export const mimeOf = (file: string) => MIME[path.extname(file).slice(1).toLower
 function savedLines(r: Saved & Card): string[] {
   const card = r.drop ?? r;
   const lines = [`${r.created === false ? "Already in your library" : "Saved"}: ${titleOf(card)}`, ...cardLines(card).slice(1)];
-  if (card.status === "new") lines.push("  MyDrops is still reading it and finishes filing it in the background.");
+  if (r.read_status === "pending" && r.read_expected_by && card.id) {
+    // When to look again (read_check in the API): the time, in UTC.
+    const at = new Date(r.read_expected_by).toISOString().slice(11, 16);
+    lines.push(`  Still reading: run mydrops get ${one(card.id)} after ${at} UTC`);
+  } else if (card.status === "new") lines.push("  MyDrops is still reading it and finishes filing it in the background.");
   return lines;
 }
 
@@ -246,18 +252,38 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
       return EXIT.ok;
     }
     case "search": {
-      const body = await api.get<Parameters<typeof searchLines>[1]>("/search", p.query);
+      const body = await api.get<SearchBody>("/search", p.query);
       print(body, () => searchLines(String(p.query.q), body));
       return EXIT.ok;
     }
     case "ls": {
       const body = await api.get<Page>("/drops", p.query);
-      print(body, () => listLines(body));
+      print(body, () => changesLines(body));
       return EXIT.ok;
     }
     case "get": {
       const body = await api.get<Drop>(`/drops/${seg(p.id)}`, p.from !== undefined ? { from: p.from } : {});
       print(body, () => dropLines(body));
+      return EXIT.ok;
+    }
+    case "related": {
+      const body = await api.get<Related>(`/drops/${seg(p.id)}/related`, p.limit !== undefined ? { limit: p.limit } : {});
+      print(body, () => relatedLines(p.id, body));
+      return EXIT.ok;
+    }
+    case "colors": {
+      if (p.action === "list") {
+        const body = await api.get<{ data?: Color[] }>("/colors");
+        print(body, () => (body.data ?? []).map(colorLine));
+      } else {
+        const body = await api.post<{ color?: Color } & Color>("/colors", { name: p.name, hex: p.hex });
+        print(body, () => [`Created the color ${colorLine(body.color ?? body)}`]);
+      }
+      return EXIT.ok;
+    }
+    case "views": {
+      const body = await api.get<{ data?: View[] }>("/views");
+      print(body, () => (body.data?.length ? body.data.flatMap(viewLines) : ["No saved views yet. Save one from the library in the app."]));
       return EXIT.ok;
     }
     case "save": {
@@ -286,7 +312,7 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
       const { trashed } = await bulkDelete(api, p.ids, false);
       print({ trashed }, () => [
         trashed.length
-          ? `Moved ${trashed.length} drop${trashed.length === 1 ? "" : "s"} to the Trash. Bring ${trashed.length === 1 ? "it" : "them"} back within 30 days with: mydrops restore ${trashed.join(" ")}`
+          ? `Moved ${trashed.length} drop${trashed.length === 1 ? "" : "s"} to the Trash. Bring ${trashed.length === 1 ? "it" : "them"} back with: mydrops restore ${trashed.join(" ")}`
           : "Nothing was moved to the Trash.",
         ...notFound(p.ids, trashed),
       ]);

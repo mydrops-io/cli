@@ -4,7 +4,8 @@ No npm token is stored anywhere. Once trusted publishing is set up on npmjs.com,
 
 ## Every release
 
-1. In `CHANGELOG.md`, add and date the entry: `## 0.2.0 (DD/MM/YYYY)`. Set the same version in `package.json`, `package-lock.json` (its first two `"version"` fields) and `src/version.ts` (a test fails if they differ). Commit and push. CI must be green.
+1. Take the tool contract of the commit that is live on https://mydrops.io: in the MyDrops codebase at that commit, run its `agent-contract:update` script, copy the `tools.contract.json` it writes to `test/fixtures/tools.contract.json` here, and run `npm test`. `test/cli/contract.test.ts` names each tool or input the CLI has no command or flag for: add it to `src/args.ts`, `src/commands.ts` and `src/tools.ts` before going on.
+   In `CHANGELOG.md`, add and date the entry: `## 0.3.0 (DD/MM/YYYY)`. Set the same version in `package.json`, `package-lock.json` (its first two `"version"` fields) and `src/version.ts` (a test fails if they differ). Commit and push. CI must be green.
 2. Check it from a clean copy of `main`, since a working folder may hold changes that are not committed. Clone into your temp folder, never next to the other repositories:
 
    ```bash
@@ -18,11 +19,11 @@ No npm token is stored anywhere. Once trusted publishing is set up on npmjs.com,
 3. Tag and push:
 
    ```bash
-   git tag -a v0.2.0 -m "mydrops 0.2.0" && git push origin v0.2.0
+   git tag -a v0.3.0 -m "mydrops 0.3.0" && git push origin v0.3.0
    ```
 
    The release workflow runs the tests and checks again, publishes to npm with provenance, and creates the GitHub release from the changelog entry. A version already on npm is not published again; the GitHub release is still created.
-4. Check: `npm view mydrops version`, and `npx -y --prefer-online mydrops@0.2.0 --version` (npx caches, and `--prefer-online` avoids a stale "no matching version").
+4. Check: `npm view mydrops version`, and `npx -y --prefer-online mydrops@0.3.0 --version` (npx caches, and `--prefer-online` avoids a stale "no matching version").
 5. Delete the clone: `cd .. && rm -rf mydrops-cli-release`.
 
 ## Until trusted publishing is set up

@@ -1,6 +1,6 @@
 {
   "name": "mydrops",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The MyDrops command: sign in once, add MyDrops to your coding agents (skills and the MCP server), and search, read and save drops from a terminal.",
   "type": "module",
   "bin": {

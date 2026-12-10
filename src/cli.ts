@@ -62,6 +62,25 @@ const fixText = (fix: unknown): string | null => {
   return JSON.stringify(fix);
 };
 
+/**
+ * The next step in this CLI's words, for the errors whose next step is a command. MyDrops' own fix
+ * names MCP tools or API routes there; for every other error its fix is printed as it is.
+ */
+const CLI_FIX: Record<string, string> = {
+  unauthorized: "Run mydrops login to sign in again.",
+  insufficient_scope: "This key or sign-in can only read. Run mydrops login, or make a key with read and write in MyDrops > Settings > Agents.",
+  account_suspended: "MyDrops suspended this account, so its keys and sign-ins stopped working. Contact mydrops@ridio.io if you think this is a mistake.",
+  not_found: 'Find the id with mydrops search "<words>" or mydrops ls (mydrops library lists projects and categories), then run the command again with it.',
+  conflict: "Read it again with mydrops get <id> (or mydrops library for names), then run the command again.",
+  idempotency_conflict: "Use a new --idempotency-key for a different save, or repeat the first command exactly.",
+  idempotency_in_progress: "Wait a few seconds, then run the same command with the same --idempotency-key.",
+  upload_expired: "Run the same mydrops save --file command again: it starts a new upload.",
+  rate_limited: "Wait the seconds below, then run the same command again.",
+  internal: "Run the same command once more. If it fails again, write to mydrops@ridio.io with the request id below.",
+  network: "Check your connection, and MYDROPS_API_URL if you set it, then run the same command again.",
+  timeout: "Run the same command again in a moment.",
+};
+
 /** What an API error says to a person: its message, the fix, the upgrade path for a limit, the request id. */
 export function errorLines(e: ApiError, site: string, o: { envKey?: boolean } = {}): string[] {
   if (e.status === 402 || e.code === "limit_reached") {
@@ -72,13 +91,12 @@ export function errorLines(e: ApiError, site: string, o: { envKey?: boolean } = 
     return lines;
   }
   const lines = [`mydrops: ${e.message}`];
-  const fix = fixText(e.fix);
-  if (fix) lines.push(`Fix: ${fix}`);
   // MYDROPS_API_KEY always comes first, so signing in again would not help.
-  if (e.status === 401 && o.envKey) lines.push(`The key in ${ENV_KEY} was refused. Make a new key in MyDrops > Settings > Agents, or unset ${ENV_KEY} to use your saved sign-in.`);
-  else if (e.status === 401) lines.push("Run mydrops login to sign in again.");
-  if (e.code === "account_suspended") lines.push("MyDrops suspended this account, so its keys and sign-ins stopped working. Contact mydrops@ridio.io if you think this is a mistake.");
-  if (e.status === 403 && e.code === "insufficient_scope") lines.push("This key or sign-in can only read. Make a key with read and write in Settings, Agents, or run mydrops login.");
+  const fix =
+    e.code === "unauthorized" && o.envKey
+      ? `The key in ${ENV_KEY} was refused. Make a new key in MyDrops > Settings > Agents, or unset ${ENV_KEY} to use your saved sign-in.`
+      : (CLI_FIX[e.code] ?? fixText(e.fix) ?? "Run the same command once more. If it fails again, run mydrops <command> --help.");
+  lines.push(`Fix: ${fix}`);
   if (e.retryAfter) lines.push(`Try again in ${e.retryAfter} seconds.`);
   if (e.requestId) lines.push(`Request id: ${e.requestId}`);
   return lines;

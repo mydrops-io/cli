@@ -1,6 +1,6 @@
 // The command line, as fixed in the public contract:
-//   mydrops init | login | logout | whoami | library | search | ls | get | save | update |
-//           trash | restore | projects | categories
+//   mydrops init | login | logout | whoami | library | search | ls | get | related | save | update |
+//           trash | restore | projects | categories | colors | views
 // Every command takes --json (the API's JSON on stdout, nothing else) and --help.
 import { parseArgs } from "node:util";
 import type { ParseArgsConfig } from "node:util";
@@ -37,9 +37,11 @@ const FILTERS: [string, string][] = [
   ["--project <id>", "only drops in this project"],
   ["--tag <tag>", "only drops with this tag"],
   ["--kind <kind>", "link, note, image or file"],
-  ["--after <date>", "saved on or after this day, YYYY-MM-DD"],
-  ["--before <date>", "saved on or before this day, YYYY-MM-DD"],
+  ["--after <date>", "saved on or after this day, YYYY-MM-DD (or a time, 2026-12-01T09:00:00Z)"],
+  ["--before <date>", "saved before this day, YYYY-MM-DD (or a time)"],
+  ["--unread, --read", "only drops you haven't opened yet, or only ones you have"],
   ["--color <name>", "only drops with this row color, repeatable (any of them): a preset such as red or blue, or your own by name"],
+  ["--source <name>", "only drops that came from here, repeatable (any of them): agent, manual, upload, import, links, extension, or a channel such as kakao or email"],
 ];
 
 export const COMMANDS: CommandSpec[] = [
@@ -71,24 +73,25 @@ export const COMMANDS: CommandSpec[] = [
   { name: "library", usage: "mydrops library", summary: "the workspace's categories, projects, top tags and totals", examples: ["mydrops library --json"], options: { ...json }, help: [] },
   {
     name: "search",
-    usage: "mydrops search <query> [--category --project --tag --kind --color --after --before --limit]",
+    usage: "mydrops search <query> [--category --project --tag --kind --color --source --after --before --limit]",
     summary: "find drops by what is in them: titles, text, notes, words in pictures, pages of files",
     examples: ['mydrops search "onboarding screens"', 'mydrops search pricing --category research --after 2026-11-01 --json'],
-    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, after: S, before: S, archived: B, limit: S },
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, after: S, before: S, unread: B, read: B, archived: B, limit: S },
     help: [...FILTERS, ["--limit <n>", "how many results, 1 to 25 (default 10)"]],
   },
   {
     name: "ls",
-    usage: "mydrops ls [--category --project --tag --kind --color --platform --favorite --after --before --sort --limit --cursor]",
-    summary: "list drops, newest first, a page at a time",
-    examples: ["mydrops ls --category design --limit 20", "mydrops ls --favorite --json"],
-    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, platform: S, favorite: B, archived: B, after: S, before: S, sort: S, limit: S, cursor: S },
+    usage: "mydrops ls [--category --project --tag --kind --color --source --platform --favorite --after --before --unread --changed-since --sort --limit --cursor]",
+    summary: "list drops, newest first, a page at a time; --changed-since lists what is new since your last look",
+    examples: ["mydrops ls --category design --limit 20", "mydrops ls --unread --json", "mydrops ls --changed-since 2026-12-01T09:00:00Z --json"],
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, platform: S, favorite: B, archived: B, after: S, before: S, unread: B, read: B, "changed-since": S, sort: S, limit: S, cursor: S },
     help: [
       ...FILTERS,
       ["--platform <name>", "only drops from this site, for example x or youtube"],
       ["--favorite", "only favorites"],
+      ["--changed-since <time>", "only drops saved or changed after this day or time; each answer ends with the time to pass next"],
       ["--sort <order>", "saved_desc (default), saved_asc or updated_desc"],
-      ["--limit <n>", "how many drops, 1 to 100 (default 20)"],
+      ["--limit <n>", "how many drops, 1 to 50 (default 20)"],
       ["--cursor <cursor>", "the next page, from the last answer"],
     ],
   },
@@ -99,6 +102,14 @@ export const COMMANDS: CommandSpec[] = [
     examples: ["mydrops get 4f0c2a", "mydrops get 4f0c2a --from 3"],
     options: { ...json, from: S },
     help: [["--from <n>", "read on in a long file: the next_from the last answer gave, unchanged"]],
+  },
+  {
+    name: "related",
+    usage: "mydrops related <id> [--limit <n>]",
+    summary: "drops like this one, by meaning, nearest first",
+    examples: ["mydrops related 4f0c2a", "mydrops related 4f0c2a --limit 3 --json"],
+    options: { ...json, limit: S },
+    help: [["--limit <n>", "how many drops, 1 to 20 (default 8)"]],
   },
   {
     name: "save",
@@ -162,7 +173,7 @@ export const COMMANDS: CommandSpec[] = [
       ["--idempotency-key <key>", "8 to 255 characters, so a retry cannot apply the change twice"],
     ],
   },
-  { name: "trash", usage: "mydrops trash <id...>", summary: "move drops to the Trash, where they stay restorable for 30 days (100 ids a call; more go in batches)", examples: ["mydrops trash 4f0c2a 9b1d3e"], options: { ...json }, help: [] },
+  { name: "trash", usage: "mydrops trash <id...>", summary: "move drops to the Trash, where they can be restored for as long as your plan keeps them (100 ids a call; more go in batches)", examples: ["mydrops trash 4f0c2a 9b1d3e"], options: { ...json }, help: [] },
   { name: "restore", usage: "mydrops restore <id...>", summary: "bring drops back from the Trash", examples: ["mydrops restore 4f0c2a"], options: { ...json }, help: [] },
   {
     name: "projects",
@@ -183,6 +194,15 @@ export const COMMANDS: CommandSpec[] = [
       ["--description <text>", "what belongs in it: MyDrops reads it when it files a drop"],
     ],
   },
+  {
+    name: "colors",
+    usage: "mydrops colors | colors create <name> --hex <#rrggbb>",
+    summary: "list the row colors drops can wear (the presets and your own), or make one of your own",
+    examples: ["mydrops colors", 'mydrops colors create "Client work" --hex "#3366ff"'],
+    options: { ...json, hex: S },
+    help: [["--hex <#rrggbb>", "the new color (create)"]],
+  },
+  { name: "views", usage: "mydrops views", summary: "your saved views, each with the mydrops ls flags that open it", examples: ["mydrops views", "mydrops views --json"], options: { ...json }, help: [] },
 ];
 
 export const commandSpec = (name: string) => COMMANDS.find((c) => c.name === name);
@@ -219,16 +239,48 @@ export type Parsed =
   | { cmd: "search"; json: boolean; query: Query; ignored?: string[] }
   | { cmd: "ls"; json: boolean; query: Query; ignored?: string[] }
   | { cmd: "get"; json: boolean; id: string; from?: number }
+  | { cmd: "related"; json: boolean; id: string; limit?: number }
+  | { cmd: "colors"; json: boolean; action: "list" | "create"; name?: string; hex?: string }
+  | { cmd: "views"; json: boolean }
   | { cmd: "save"; json: boolean; url?: string; text?: string; textFile?: string; file?: string; filing: Filing; idempotencyKey?: string }
   | { cmd: "update"; json: boolean; ids: string[]; patch: Record<string, unknown>; idempotencyKey?: string; ignored?: string[] }
   | { cmd: "trash" | "restore"; json: boolean; ids: string[] }
   | { cmd: "projects"; json: boolean; action: "list" | "create" | "rename" | "delete"; id?: string; name?: string }
   | { cmd: "categories"; json: boolean; action: "list" | "create" | "update" | "delete"; slug?: string; body?: Record<string, unknown>; ignored?: string[] };
 
+/** Options people reach for that this CLI names otherwise, with what each one means. */
+const NEAR: Record<string, [string, string][]> = {
+  since: [["after", "saved on or after"], ["changed-since", "saved or changed since"]],
+  until: [["before", "saved before"]],
+  from: [["after", "saved on or after"]],
+  to: [["before", "saved before"]],
+  tags: [["tag", "a tag; repeat it for more"]],
+  categories: [["category", "a category, by slug or name"]],
+  query: [["", "the words go after the command: mydrops search <words>"]],
+  page: [["cursor", "the next page, from the last answer"]],
+  max: [["limit", "how many"]],
+  n: [["limit", "how many"]],
+};
+
+/** An unknown option, said with the ones it may have meant. */
+function unknownOption(spec: CommandSpec, flag: string): UsageError {
+  const name = flag.replace(/^-+/, "").split("=")[0]!.toLowerCase();
+  const near = (NEAR[name] ?? []).filter(([o]) => o === "" || o in spec.options);
+  const close = Object.keys(spec.options).filter((o) => o !== name && name.length > 2 && (o.includes(name) || name.includes(o)) && !near.some(([n]) => n === o));
+  const ideas = [...near.map(([o, what]) => (o ? `--${o} (${what})` : what)), ...close.map((o) => `--${o}`)];
+  return new UsageError(
+    ideas.length
+      ? `Unknown option --${name} for ${spec.name}. Did you mean ${ideas.join(" or ")}? Usage: ${spec.usage}`
+      : `Unknown option --${name} for ${spec.name}. See mydrops ${spec.name} --help.`,
+  );
+}
+
 function parse(spec: CommandSpec, argv: string[]) {
   try {
     return parseArgs({ args: argv, options: spec.options, allowPositionals: true, strict: true });
   } catch (e) {
+    const unknown = (e as { code?: string }).code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? (e as Error).message.match(/'(-[^']+)'/)?.[1] : undefined;
+    if (unknown) throw unknownOption(spec, unknown);
     const msg = (e as Error).message.replace(/^TypeError \[[A-Z_]+\]: /, "");
     throw new UsageError(`${msg} Usage: ${spec.usage}`);
   }
@@ -243,6 +295,21 @@ function day(name: string, v: unknown): string | undefined {
   return s;
 }
 
+/** A day (YYYY-MM-DD) or a full ISO 8601 time with its offset, as the API takes. */
+function when(name: string, v: unknown): string | undefined {
+  if (v === undefined) return undefined;
+  const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return day(name, s);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s) && !Number.isNaN(Date.parse(s))) return s;
+  throw new UsageError(`--${name} takes a day as YYYY-MM-DD, or a time as 2026-12-01T09:00:00Z.`);
+}
+
+/** --unread or --read, as the API's unread filter. */
+function unreadOf(values: Record<string, unknown>): { unread?: boolean } {
+  const unread = both(values, "unread", "read");
+  return unread === undefined ? {} : { unread };
+}
+
 function whole(name: string, v: unknown, min: number): number | undefined {
   if (v === undefined) return undefined;
   const s = String(v);
@@ -253,7 +320,7 @@ function whole(name: string, v: unknown, min: number): number | undefined {
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]).map((x) => x.trim()).filter(Boolean) : []);
 
-/** Row colors to filter by, any of them: one value, or several joined with commas as the API takes them. */
+/** Row colors (or sources) to filter by, any of them: one value, or several joined with commas as the API takes them. */
 function colorFilter(v: unknown): string | undefined {
   const names = (Array.isArray(v) ? v : v === undefined ? [] : [v]).map((x) => String(x).trim()).filter(Boolean);
   return names.length ? names.join(",") : undefined;
@@ -338,9 +405,11 @@ export function parseCli(argv: string[]): Parsed {
           tag: str(values.tag),
           kind: str(values.kind),
           color: colorFilter(values.color),
-          saved_after: day("after", values.after),
-          saved_before: day("before", values.before),
+          source: colorFilter(values.source),
+          saved_after: when("after", values.after),
+          saved_before: when("before", values.before),
           limit: whole("limit", values.limit, 1),
+          ...unreadOf(values),
         },
         ...ignoredOf(values),
       };
@@ -356,13 +425,16 @@ export function parseCli(argv: string[]): Parsed {
           tag: str(values.tag),
           kind: str(values.kind),
           color: colorFilter(values.color),
+          source: colorFilter(values.source),
           platform: str(values.platform),
           favorite: values.favorite === true ? true : undefined,
-          saved_after: day("after", values.after),
-          saved_before: day("before", values.before),
+          saved_after: when("after", values.after),
+          saved_before: when("before", values.before),
           sort: str(values.sort),
           limit: whole("limit", values.limit, 1),
           cursor: str(values.cursor),
+          ...unreadOf(values),
+          ...(values["changed-since"] !== undefined ? { changed_since: when("changed-since", values["changed-since"]) } : {}),
         },
         ...ignoredOf(values),
       };
@@ -371,6 +443,26 @@ export function parseCli(argv: string[]): Parsed {
       const from = whole("from", values.from, 0);
       return { cmd: "get", json: asJson, id: positionals[0]!, ...(from !== undefined ? { from } : {}) };
     }
+    case "related": {
+      if (positionals.length !== 1) throw new UsageError(`related takes one drop id. Usage: ${spec.usage}`);
+      const limit = whole("limit", values.limit, 1);
+      return { cmd: "related", json: asJson, id: positionals[0]!, ...(limit !== undefined ? { limit } : {}) };
+    }
+    case "colors": {
+      const [action, ...args] = positionals;
+      if (action === undefined) return { cmd: "colors", json: asJson, action: "list" };
+      if (action === "create") {
+        const name = args.join(" ").trim();
+        const hex = str(values.hex)?.trim();
+        if (!name || !hex) throw new UsageError('colors create needs a name and --hex, for example: mydrops colors create "Client work" --hex "#3366ff"');
+        if (!/^#[0-9a-fA-F]{6}$/.test(hex)) throw new UsageError(`--hex takes a color as #rrggbb, for example #3366ff (got "${hex}").`);
+        return { cmd: "colors", json: asJson, action, name, hex };
+      }
+      throw new UsageError(`Unknown colors action "${action}". Usage: ${spec.usage}`);
+    }
+    case "views":
+      none();
+      return { cmd: "views", json: asJson };
     case "save": {
       if (positionals.length > 1) throw new UsageError(`save takes one link at a time. Usage: ${spec.usage}`);
       const url = positionals[0]?.trim();

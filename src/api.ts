@@ -130,10 +130,15 @@ export function createApi(o: ApiOptions) {
     try {
       res = await doFetch(url, { method, headers, ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}) });
     } catch (e) {
-      if (e instanceof SignInEnded) throw new ApiError(401, { code: "unauthorized", message: e.message });
+      if (e instanceof SignInEnded) throw new ApiError(401, { code: "unauthorized", message: e.message, fix: "Run mydrops login to sign in again." });
       if (e instanceof ApiError) throw e;
       const cause = (e as { cause?: { message?: string } }).cause?.message;
-      throw new ApiError(0, { code: "network", message: `Could not reach MyDrops at ${o.base} (${cause ?? (e as Error).message}).`, retryable: true });
+      throw new ApiError(0, {
+        code: "network",
+        message: `Could not reach MyDrops at ${o.base} (${cause ?? (e as Error).message}).`,
+        retryable: true,
+        fix: "Check your connection, and MYDROPS_API_URL if you set it, then run the same command again.",
+      });
     }
     if (res.status === 204) return null as T;
     const text = await res.text();

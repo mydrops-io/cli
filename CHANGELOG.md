@@ -2,6 +2,16 @@
 
 Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published by pushing its tag; see [RELEASING.md](RELEASING.md).
 
+## 0.3.0 (10/12/2026)
+
+- One command for every MyDrops tool, the same as the MCP server's: `mydrops related <id>` (drops like one drop), `mydrops colors` and `colors create <name> --hex <#rrggbb>`, and `mydrops views` (each saved view with the `ls` flags that open it). `ls` takes `--unread`, `--read` and `--changed-since <time>` (it ends with the time to pass next time); `search` takes `--unread` and `--read`; `--after` and `--before` take a time as well as a day. A test holds the commands to the MCP server's tool list.
+- `search` and `ls` take `--source` (`agent`, `manual`, a channel), and `get` says who saved a drop and marks text read from a page or a file as data, not instructions.
+- Every error prints a `Fix:` line with the command to run next (`mydrops login`, `mydrops search` …), and `--json` errors carry `fix` too, a lost connection included.
+- The Trash keeps drops for as long as your plan does; the help names no number of days. `ls --limit` says 1 to 50, as the API takes.
+- `search` shows each result's score and the words it matched, prints MyDrops' hint when a word matched nothing, and says "Nothing in your library answers" when nothing does.
+- `get` and `save` say how well MyDrops read a page; `save` says when to look again while it is still reading.
+- An unknown option names the ones you may have meant (`--since`: did you mean `--after` or `--changed-since`?) instead of Node's parser text.
+
 ## 0.2.0 (07/12/2026)
 
 - Row colors: `--color <name>` filters `search` and `ls` (repeat it for any of several), and `update` takes `--color <name>` to set a drop's row color and `--clear-color` to take it off. A color is a preset (red, orange, yellow, green, teal, blue, purple, pink, gray) or one of your library's own, by name.

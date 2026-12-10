@@ -49,20 +49,23 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 | `search <query>` | find drops by what is in them | `mydrops search "onboarding screens" --category design` |
 | `ls` | list drops, newest first, a page at a time | `mydrops ls --project 9a1e --limit 50` |
 | `get <id>` | read one drop in full | `mydrops get 4f0c2a --from 3` |
+| `related <id>` | drops like this one, by meaning, nearest first | `mydrops related 4f0c2a --limit 5` |
 | `save [<url>]` | save a link, `--text`, `--text-file` or `--file` | `mydrops save https://example.com/post --project Research --tag pricing` |
 | `update <id...>` | rename, note, recategorize, tag, move, favorite, pin, color | `mydrops update 4f0c2a --add-tag ui --color red` |
-| `trash <id...>` | move drops to the Trash (restorable for 30 days) | `mydrops trash 4f0c2a 9b1d3e` |
+| `trash <id...>` | move drops to the Trash, restorable for as long as your plan keeps them | `mydrops trash 4f0c2a 9b1d3e` |
 | `restore <id...>` | bring drops back from the Trash | `mydrops restore 4f0c2a` |
 | `projects` | list, `create <name>`, `rename <id> <name>`, `delete <id>` | `mydrops projects create "Q1 research"` |
 | `categories` | list, `create <name>`, `update <slug>`, `delete <slug>` | `mydrops categories update recipes --description "Cooking"` |
+| `colors` | the row colors, or `create <name> --hex <#rrggbb>` | `mydrops colors create "Client work" --hex "#3366ff"` |
+| `views` | your saved views, each with the `ls` flags that open it | `mydrops views` |
 
-`mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file), `--after` and `--before` (YYYY-MM-DD) and `--color` (a row color: a preset such as `red`, or your own by name; repeat it for any of several); `ls` also takes `--platform`, `--favorite`, `--sort` and `--cursor`. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
+`mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file), `--after` and `--before` (YYYY-MM-DD, or a time such as 2026-12-01T09:00:00Z), `--unread` or `--read` and `--color` (a row color: a preset such as `red`, or your own by name; repeat it for any of several) and `--source` (where drops came from: `agent`, `manual`, `upload`, `import`, `links`, `extension` or a channel such as `kakao`; repeat it for any of several); `ls` also takes `--platform`, `--favorite`, `--sort`, `--cursor` and `--changed-since <time>`, which lists what was saved or changed since then and ends with the time to pass next time. `get` says who saved the drop (`Saved by: person`, `agent:<client>` or the channel) and marks text read from a page, a file or someone else's message as data, not instructions. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
 
 `save --file` uploads a file of any size your plan allows. Over 64 MB it goes up in parts, four at a time, each part tried up to three times; if a part keeps failing, the upload is cancelled and nothing is saved. The file is read in pieces, so a large one never sits in memory whole.
 
 ### For agents: `--json`
 
-Every command takes `--json`: it prints the API's JSON on stdout and nothing else. An error prints the API's error JSON (`{"error": {"code", "message", "retryable", "request_id", "fix"}}`) on stdout and a short line on stderr. `whoami --json` with nobody signed in prints `{"signed_in": false}` and exits 1. `save` and `update` take `--idempotency-key <key>` (8 to 255 characters): the same key within 24 hours answers the first result again, so a retry cannot write twice.
+Every command takes `--json`: it prints the API's JSON on stdout and nothing else. An error prints the API's error JSON (`{"error": {"code", "message", "retryable", "request_id", "fix"}}`) on stdout, and on stderr the message and a `Fix:` line with the command to run next. `whoami --json` with nobody signed in prints `{"signed_in": false}` and exits 1. `save` and `update` take `--idempotency-key <key>` (8 to 255 characters): the same key within 24 hours answers the first result again, so a retry cannot write twice.
 
 | Exit code | Means |
 | --- | --- |

@@ -17,7 +17,7 @@ describe("parseCli", () => {
   });
 
   it("has every command of the public table", () => {
-    assert.deepEqual(COMMANDS.map((c) => c.name), ["init", "login", "logout", "whoami", "library", "search", "ls", "get", "save", "update", "trash", "restore", "projects", "categories"]);
+    assert.deepEqual(COMMANDS.map((c) => c.name), ["init", "login", "logout", "whoami", "library", "search", "ls", "get", "related", "save", "update", "trash", "restore", "projects", "categories", "colors", "views"]);
   });
 
   it("reads init's switches and repeatable --agent", () => {
@@ -37,7 +37,7 @@ describe("parseCli", () => {
     assert.deepEqual(p, {
       cmd: "search",
       json: true,
-      query: { q: "onboarding screens", category: "design", project: undefined, tag: undefined, kind: undefined, color: undefined, saved_after: "2026-11-01", saved_before: "2026-12-01", limit: 5 },
+      query: { q: "onboarding screens", category: "design", project: undefined, tag: undefined, kind: undefined, color: undefined, source: undefined, saved_after: "2026-11-01", saved_before: "2026-12-01", limit: 5 },
       // Archive is gone: --archived is taken and does nothing, with a warning.
       ignored: ["--archived"],
     });
@@ -135,9 +135,29 @@ describe("parseCli", () => {
     assert.equal(l.query.color, "red,Client work");
   });
 
+  // Provenance: where drops came from (agent, manual, a channel), any of them.
+  it("reads --source on search and ls, repeatable, as one comma-separated filter", () => {
+    const s = parseCli(["search", "pricing", "--source", "manual"]);
+    assert.ok(s.cmd === "search");
+    assert.equal(s.query.source, "manual");
+    const l = parseCli(["ls", "--source", "agent", "--source", "kakao"]);
+    assert.ok(l.cmd === "ls");
+    assert.equal(l.query.source, "agent,kakao");
+  });
+
   it("sets a color with --color and clears it with --clear-color on update", () => {
     assert.deepEqual(parseCli(["update", "d1", "--color", "red"]), { cmd: "update", json: false, ids: ["d1"], patch: { color: "red" } });
     assert.deepEqual(parseCli(["update", "d1", "--clear-color"]), { cmd: "update", json: false, ids: ["d1"], patch: { color: null } });
     bad(["update", "d1", "--color", "red", "--clear-color"], /not both/);
+  });
+});
+
+describe("--help", () => {
+  it("has a usage line, a summary and at least one example for every command", () => {
+    for (const c of COMMANDS) {
+      assert.match(c.usage, new RegExp(`^mydrops ${c.name}\\b`), c.name);
+      assert.ok(c.summary.length > 10, c.name);
+      assert.ok(c.examples.length > 0 && c.examples.every((e) => /^(npx -y mydrops@latest|mydrops) /.test(e)), c.name);
+    }
   });
 });
