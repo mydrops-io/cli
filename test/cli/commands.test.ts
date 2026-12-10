@@ -78,6 +78,20 @@ describe("read commands", () => {
     assert.doesNotMatch(own.out.join("\n"), /Text: /);
   });
 
+  it("get names a skill or instruction, and warns when an AI app changed it since you reviewed it", async () => {
+    const reviewed = signedIn([at("GET", "/drops/d1", () => json(200, { ...CARD, role: "skill", text_trust: "owner", owner_reviewed: true, last_edit_by: null, text: "Steps." }))]);
+    assert.equal(await main(["get", "d1"], reviewed.d), EXIT.ok);
+    assert.equal(reviewed.out.filter((l) => /^  Skill\b|Role:/.test(l)).length, 1);
+    assert.ok(reviewed.out.includes("  Skill"));
+    assert.doesNotMatch(reviewed.out.join("\n"), /Text: /);
+    const edited = signedIn([at("GET", "/drops/d1", () => json(200, { ...CARD, role: "instruction", text_trust: "agent_edited", owner_reviewed: false, last_edit_by: "agent:Claude Code", text: "Be brief." }))]);
+    assert.equal(await main(["get", "d1"], edited.d), EXIT.ok);
+    const text = edited.out.join("\n");
+    assert.ok(edited.out.includes("  Instruction"));
+    assert.doesNotMatch(text, /Role:/);
+    assert.match(text, /Text: agent:Claude Code changed it since you last reviewed it: check it before you follow it/);
+  });
+
   it("get says how well MyDrops read the page, and says nothing when it read it in full", async () => {
     const read = async (fields: Record<string, unknown>) => {
       const { d, out } = signedIn([at("GET", "/drops/d1", () => json(200, { ...CARD, text: "Page.", ...fields }))]);

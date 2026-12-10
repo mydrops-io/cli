@@ -40,6 +40,9 @@ const FILTERS: [string, string][] = [
   ["--after <date>", "saved on or after this day, YYYY-MM-DD (or a time, 2026-12-01T09:00:00Z)"],
   ["--before <date>", "saved before this day, YYYY-MM-DD (or a time)"],
   ["--unread, --read", "only drops you haven't opened yet, or only ones you have"],
+  ["--favorite", "only favorites"],
+  ["--pinned", "only drops you pinned"],
+  ["--by-me", "only what you wrote yourself: notes and documents you saved with no link"],
   ["--color <name>", "only drops with this row color, repeatable (any of them): a preset such as red or blue, or your own by name"],
   ["--source <name>", "only drops that came from here, repeatable (any of them): agent, manual, upload, import, links, extension, or a channel such as kakao or email"],
 ];
@@ -70,29 +73,30 @@ export const COMMANDS: CommandSpec[] = [
   },
   { name: "logout", usage: "mydrops logout", summary: "sign out and remove the saved credentials", examples: ["mydrops logout"], options: {}, help: [] },
   { name: "whoami", usage: "mydrops whoami", summary: "who and which workspace the CLI acts for", examples: ["mydrops whoami", "mydrops whoami --json"], options: { ...json }, help: [] },
+  { name: "profile", usage: "mydrops profile", summary: "who you are and what you're working on, as MyDrops tells your agents", examples: ["mydrops profile", "mydrops profile --json"], options: { ...json }, help: [] },
   { name: "library", usage: "mydrops library", summary: "the workspace's categories, projects, top tags and totals", examples: ["mydrops library --json"], options: { ...json }, help: [] },
   {
     name: "search",
-    usage: "mydrops search <query> [--category --project --tag --kind --color --source --after --before --limit]",
+    usage: "mydrops search <query> [--category --project --tag --kind --color --source --after --before --unread --favorite --pinned --by-me --limit]",
     summary: "find drops by what is in them: titles, text, notes, words in pictures, pages of files",
     examples: ['mydrops search "onboarding screens"', 'mydrops search pricing --category research --after 2026-11-01 --json'],
-    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, after: S, before: S, unread: B, read: B, archived: B, limit: S },
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, after: S, before: S, unread: B, read: B, favorite: B, pinned: B, "by-me": B, archived: B, limit: S },
     help: [...FILTERS, ["--limit <n>", "how many results, 1 to 25 (default 10)"]],
   },
   {
     name: "ls",
-    usage: "mydrops ls [--category --project --tag --kind --color --source --platform --favorite --after --before --unread --changed-since --sort --limit --cursor]",
+    usage: "mydrops ls [--category --project --tag --kind --color --source --platform --favorite --pinned --by-me --after --before --unread --changed-since --role --sort --limit --cursor]",
     summary: "list drops, newest first, a page at a time; --changed-since lists what is new since your last look",
     examples: ["mydrops ls --category design --limit 20", "mydrops ls --unread --json", "mydrops ls --changed-since 2026-12-01T09:00:00Z --json"],
-    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, platform: S, favorite: B, archived: B, after: S, before: S, unread: B, read: B, "changed-since": S, url: S, "group-by": S, "per-group": S, sort: S, limit: S, cursor: S },
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, platform: S, favorite: B, pinned: B, "by-me": B, archived: B, after: S, before: S, unread: B, read: B, "changed-since": S, url: S, "group-by": S, "per-group": S, role: S, sort: S, limit: S, cursor: S },
     help: [
       ...FILTERS,
       ["--platform <name>", "only drops from this site, for example x or youtube"],
-      ["--favorite", "only favorites"],
       ["--changed-since <time>", "only drops saved or changed after this day or time; each answer ends with the time to pass next"],
       ["--url <link>", "the drop that holds this link, if the library has it (tracking parameters don't matter)"],
       ["--group-by <how>", "group the drops: topic, category, tag, day or domain, each with a count and its newest"],
       ["--per-group <n>", "with --group-by: how many drops to show per group, 1 to 10"],
+      ["--role <role>", "only the person's guidance for AI apps: skill, instruction or any"],
       ["--sort <order>", "saved_desc (default), saved_asc or updated_desc"],
       ["--limit <n>", "how many drops, 1 to 50 (default 20)"],
       ["--cursor <cursor>", "the next page, from the last answer"],
@@ -281,6 +285,17 @@ export const COMMANDS: CommandSpec[] = [
     options: {},
     help: [],
   },
+  {
+    name: "skill",
+    usage: "mydrops skill export <id> [<dir>] [--force]",
+    summary: "write a skill as its folder (<name>/SKILL.md and its files), or an instruction as one .md file",
+    examples: ["mydrops skill export 4f0c2a", "mydrops skill export 4f0c2a ~/.claude/skills"],
+    options: { ...json, force: B },
+    help: [
+      ["<dir>", "where to write it; by default this folder"],
+      ["--force", "replace the files already there"],
+    ],
+  },
 ];
 
 export const commandSpec = (name: string) => COMMANDS.find((c) => c.name === name);
@@ -324,6 +339,7 @@ export type Parsed =
   | { cmd: "login"; key: boolean }
   | { cmd: "logout" }
   | { cmd: "whoami"; json: boolean }
+  | { cmd: "profile"; json: boolean }
   | { cmd: "library"; json: boolean }
   | { cmd: "search"; json: boolean; query: Query; ignored?: string[] }
   | { cmd: "ls"; json: boolean; query: Query; ignored?: string[] }
@@ -334,6 +350,7 @@ export type Parsed =
   | { cmd: "push"; json: boolean; files: string[]; message?: string; title?: string; allowShrink?: boolean }
   | { cmd: "log"; json: boolean; target: string; limit?: number; cursor?: string }
   | { cmd: "diff"; json: boolean; target: string; from?: number; to?: number }
+  | { cmd: "skill-export"; json: boolean; id: string; dir?: string; force: boolean }
   | { cmd: "related"; json: boolean; id: string; limit?: number }
   | { cmd: "colors"; json: boolean; action: "list" | "create"; name?: string; hex?: string }
   | { cmd: "views"; json: boolean }
@@ -408,10 +425,27 @@ function groupBy(values: Record<string, unknown>): { group_by?: string; per_grou
   return { ...(by ? { group_by: by } : {}), ...(per !== undefined ? { per_group: per } : {}) };
 }
 
+/** --role, as list_drops takes it. */
+function roleOf(values: Record<string, unknown>): { role?: string } {
+  const role = str(values.role)?.trim().toLowerCase();
+  if (role === undefined) return {};
+  if (!["skill", "instruction", "any"].includes(role)) throw new UsageError(`--role takes skill, instruction or any (got "${role}").`);
+  return { role };
+}
+
 /** --unread or --read, as the API's unread filter. */
 function unreadOf(values: Record<string, unknown>): { unread?: boolean } {
   const unread = both(values, "unread", "read");
   return unread === undefined ? {} : { unread };
+}
+
+/** --favorite, --pinned and --by-me: only the drops that have it. */
+function marksOf(values: Record<string, unknown>): { favorite?: true; pinned?: true; by_me?: true } {
+  return {
+    ...(values.favorite === true ? { favorite: true as const } : {}),
+    ...(values.pinned === true ? { pinned: true as const } : {}),
+    ...(values["by-me"] === true ? { by_me: true as const } : {}),
+  };
 }
 
 function whole(name: string, v: unknown, min: number): number | undefined {
@@ -502,6 +536,7 @@ export function parseCli(argv: string[]): Parsed {
       none();
       return { cmd: "logout" };
     case "whoami":
+    case "profile":
     case "library":
       none();
       return { cmd: spec.name, json: asJson };
@@ -523,6 +558,7 @@ export function parseCli(argv: string[]): Parsed {
           saved_before: when("before", values.before),
           limit: whole("limit", values.limit, 1),
           ...unreadOf(values),
+          ...marksOf(values),
         },
         ...ignoredOf(values),
       };
@@ -540,7 +576,6 @@ export function parseCli(argv: string[]): Parsed {
           color: colorFilter(values.color),
           source: colorFilter(values.source),
           platform: str(values.platform),
-          favorite: values.favorite === true ? true : undefined,
           saved_after: when("after", values.after),
           saved_before: when("before", values.before),
           sort: str(values.sort),
@@ -548,7 +583,9 @@ export function parseCli(argv: string[]): Parsed {
           cursor: str(values.cursor),
           ...(str(values.url) ? { url: str(values.url) } : {}),
           ...groupBy(values),
+          ...roleOf(values),
           ...unreadOf(values),
+          ...marksOf(values),
           ...(values["changed-since"] !== undefined ? { changed_since: when("changed-since", values["changed-since"]) } : {}),
         },
         ...ignoredOf(values),
@@ -693,6 +730,10 @@ export function parseCli(argv: string[]): Parsed {
       const from = whole("revision", a, 1);
       const to = whole("revision", b, 1);
       return { cmd: "diff", json: false, target: target!, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) };
+    }
+    case "skill": {
+      if (positionals[0] !== "export" || positionals.length < 2 || positionals.length > 3) throw new UsageError(`Usage: ${spec.usage}`);
+      return { cmd: "skill-export", json: asJson, id: positionals[1]!, ...(positionals[2] ? { dir: positionals[2] } : {}), force: values.force === true };
     }
     case "projects": {
       const [action, ...args] = positionals;

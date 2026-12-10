@@ -2,7 +2,11 @@
 
 Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published by pushing its tag; see [RELEASING.md](RELEASING.md).
 
-## 0.5.0 (10/12/2026)
+## 0.6.0 (10/12/2026)
+
+- `mydrops profile` prints who you are and what you're working on, the brief MyDrops gives your agents, and says when it is still a draft you can edit in the app, or when you turned it off. `--json` gives the whole profile.
+- `search` and `ls` take `--favorite`, `--pinned` and `--by-me` (what you wrote yourself: notes and documents you saved with no link). `mydrops library` counts favorites, pinned drops, drops with a color and what you wrote yourself. `save --if-exists update` says what it replaced: the title, the note, both, or nothing when they are the same.
+- Your skills and instructions, the guidance you keep in MyDrops for AI apps. `mydrops ls --role skill|instruction|any` lists only them, each with its description. `get` names one as a skill or an instruction, and says when an AI app changed it since you last reviewed it. `mydrops skill export <id> [<dir>]` writes a skill as its folder, `<name>/SKILL.md` and each of its files, the same as Download as files in the app; an instruction is one `<title>.md`. Nothing is written outside that folder, and files already there stay unless you pass `--force`. A file MyDrops holds back because it holds a secret stops the export: the CLI names the file, prints MyDrops' fix, and writes nothing.
 
 - Edit a drop like a file. `mydrops pull <id> [<file>]` writes a note's or a text file's exact text to a file and notes its revision in `.mydrops.json` beside it. `mydrops push [<file>...] -m "<message>"` saves your edit as the drop's next revision, and is refused if someone changed the drop since your pull: it shows what they changed and the merge to run. `mydrops pull --merge` merges their changes into yours, marking lines you both changed. `mydrops log` lists a drop's revisions (who, when, why and what), `mydrops diff` compares your file with its revision or two revisions, `mydrops restore <id> --revision <n>` brings an older revision back as the newest, and `get` takes `--revision` and `--raw`. `save --replaces <id>` (with `--base-revision`) saves a file as a new revision of a drop instead of a second drop. Secrets show as `[hidden: … #n]` and stay as they were; a push that adds a mask is refused. `pull` reads the whole text in one answer, and `push` sends the server's hash of what you pulled, so an edit based on a cut-off read is refused. A push that cuts a long text to under half needs `--allow-shrink`.
 

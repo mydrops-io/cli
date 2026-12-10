@@ -29,6 +29,9 @@ const FILTERS = {
   saved_after: { flag: "--after" },
   saved_before: { flag: "--before" },
   unread: { flag: "--unread --read" },
+  favorite: { flag: "--favorite" },
+  pinned: { flag: "--pinned" },
+  by_me: { flag: "--by-me" },
 } as const satisfies Record<string, InputForm>;
 
 const FROM_THE_FILE = { flag: "--file" } as const;
@@ -41,11 +44,11 @@ export const TOOL_COMMANDS: Readonly<Record<string, ToolCommand>> = {
     inputs: {
       ...FILTERS,
       platform: { flag: "--platform" },
-      favorite: { flag: "--favorite" },
       changed_since: { flag: "--changed-since" },
       url: { flag: "--url" },
       group_by: { flag: "--group-by" },
       per_group: { flag: "--per-group" },
+      role: { flag: "--role" },
       sort: { flag: "--sort" },
       limit: { flag: "--limit" },
       cursor: { flag: "--cursor" },
@@ -56,6 +59,7 @@ export const TOOL_COMMANDS: Readonly<Record<string, ToolCommand>> = {
     inputs: { period: { flag: "--period" }, saved_after: { flag: "--after" }, saved_before: { flag: "--before" }, per_group: { flag: "--per-group" } },
   },
   related: { command: "related", inputs: { id: { arg: "<id>" }, limit: { flag: "--limit" } } },
+  get_profile: { command: "profile", inputs: {} },
   get_library: { command: "library", inputs: {} },
   save: {
     command: "save",

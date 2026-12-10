@@ -18,6 +18,9 @@ export interface Card {
   status?: string;
   archived?: boolean;
   file?: { name?: string; size?: number } | null;
+  /** A skill or an instruction: the person's own guidance for AI apps, with its description. */
+  role?: string | null;
+  description?: string | null;
 }
 
 export interface Me {
@@ -51,6 +54,10 @@ export function filedLine(categories: string[] | undefined, projects: (ProjectRe
 /** A drop in three lines: its title, its link in MyDrops, its category and project. */
 export function cardLines(c: Card): string[] {
   const lines = [titleOf(c)];
+  if (c.role === "skill" || c.role === "instruction") {
+    const what = c.role === "skill" ? "Skill" : "Instruction";
+    lines.push(`  ${what}${one(c.description) ? `: ${one(c.description)}` : ""}`);
+  }
   const link = one(c.app_url ?? (c.id ? "" : c.url));
   if (link) lines.push(`  ${link}`);
   lines.push(`  ${filedLine(c.categories, c.projects)}`);
@@ -257,12 +264,22 @@ export interface Library extends Me {
   categories?: { slug?: string; name?: string; count?: number }[];
   projects?: { id?: string; name?: string; count?: number }[];
   tags?: { name?: string; count?: number }[];
-  totals?: { drops?: number; unread?: number };
+  totals?: { drops?: number; unread?: number; favorite?: number; pinned?: number; colored?: number; by_me?: number };
+}
+
+/** The library's counts: drops and unread, then the marks MyDrops counts (a server before them sends none). */
+function totalsLine(t: NonNullable<Library["totals"]>): string {
+  const parts = [`${n(t.drops ?? 0)} drops`, `${n(t.unread ?? 0)} unread`];
+  if (typeof t.favorite === "number") parts.push(`${n(t.favorite)} favorite${t.favorite === 1 ? "" : "s"}`);
+  if (typeof t.pinned === "number") parts.push(`${n(t.pinned)} pinned`);
+  if (typeof t.colored === "number") parts.push(`${n(t.colored)} with a color`);
+  if (typeof t.by_me === "number") parts.push(`${n(t.by_me)} you wrote yourself`);
+  return `${parts.join(", ")}.`;
 }
 
 export function libraryLines(lib: Library): string[] {
   const lines = [whoLine(lib)];
-  if (lib.totals) lines.push(`${n(lib.totals.drops ?? 0)} drops, ${n(lib.totals.unread ?? 0)} unread.`);
+  if (lib.totals) lines.push(totalsLine(lib.totals));
   const cats = lib.categories ?? [];
   if (cats.length) lines.push(`Categories: ${cats.map((c) => `${one(c.slug)} (${n(c.count ?? 0)})`).join(", ")}.`);
   const projs = lib.projects ?? [];
@@ -301,6 +318,7 @@ export interface Drop extends Card {
   next_from?: number | null;
   saved_by?: string;
   text_trust?: string;
+  last_edit_by?: string | null;
   read_status?: string;
   final_url?: string | null;
   chars_read?: number;
@@ -344,7 +362,9 @@ export function dropLines(d: Drop): string[] {
   if (source) lines.push(`  From: ${source}`);
   const savedBy = one(d.saved_by ?? d.metadata?.saved_by);
   if (savedBy) lines.push(`  Saved by: ${savedBy}`);
-  const trust = TRUST_LINES[String(d.text_trust ?? d.metadata?.text_trust ?? "")];
+  const trustKind = String(d.text_trust ?? d.metadata?.text_trust ?? "");
+  const editedBy = one(d.last_edit_by ?? (d.metadata?.last_edit_by as string | null | undefined) ?? null);
+  const trust = trustKind === "agent_edited" ? `${editedBy || "An AI app"} changed it since you last reviewed it: check it before you follow it` : TRUST_LINES[trustKind];
   if (trust) lines.push(`  Text: ${trust}`);
   const read = readLine(d);
   if (read) lines.push(`  Read: ${read}`);

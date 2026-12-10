@@ -15,6 +15,7 @@ import { EXIT } from "./deps.ts";
 import { cardLines, categoryLines, clean, changesLines, colorLine, digestLines, dropLines, libraryLines, meLines, one, projectLine, relatedLines, searchLines, titleOf, viewLines } from "./format.ts";
 import type { Card, Category, Color, Digest, Drop, Library, Me, Page, Project, Related, SearchBody, View } from "./format.ts";
 import { credentialsLine } from "./signin.ts";
+import { skillExport } from "./skill-export.ts";
 import { runSyncCommand } from "./sync-commands.ts";
 
 /** A failure the person can act on, printed as it is (exit 1). */
@@ -36,6 +37,8 @@ interface Saved {
   filed?: { category?: string | null; project?: string | null; tags?: string[]; by?: string };
   read_status?: string;
   read_expected_by?: string;
+  /** With --if-exists update: what the save replaced on the drop the library had. */
+  applied?: { replaced?: string[] };
 }
 
 const MIME: Record<string, string> = {
@@ -75,10 +78,13 @@ export function firstH1(text: string): string | undefined {
 
 export const mimeOf = (file: string) => MIME[path.extname(file).slice(1).toLowerCase()] ?? "application/octet-stream";
 
-function savedLines(r: Saved & Card): string[] {
+function savedLines(r: Saved & Card, o: { update?: boolean } = {}): string[] {
   if (r.replaced) return [`Saved as revision ${r.revision ?? "?"} of ${one(r.replaced)}.`];
   const card = r.drop ?? r;
   const lines = [`${r.created === false ? "Already in your library" : "Saved"}: ${titleOf(card)}`, ...cardLines(card).slice(1)];
+  const replaced = (r.applied?.replaced ?? []).filter((x) => x === "title" || x === "note");
+  if (replaced.length) lines.push(`  Replaced its ${replaced.join(" and ")}.`);
+  else if (o.update && r.created === false && Array.isArray(r.applied?.replaced)) lines.push("  Nothing to replace: its title and note are the same.");
   if (r.read_status === "pending" && r.read_expected_by && card.id) {
     // When to look again (read_check in the API): the time, in UTC.
     const at = new Date(r.read_expected_by).toISOString().slice(11, 16);
@@ -251,6 +257,14 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
       print(me, () => [...meLines(me), credentialsLine(creds)]);
       return EXIT.ok;
     }
+    case "profile": {
+      const body = await api.get<{ brief?: string; status?: string }>("/profile");
+      print(body, () => body.status === "off" ? ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents."] : [
+        ...clean(body.brief ?? "").split("\n"),
+        ...(body.status === "draft" ? ["", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, Agents."] : []),
+      ]);
+      return EXIT.ok;
+    }
     case "library": {
       const lib = await api.get<Library>("/library");
       print(lib, () => libraryLines(lib));
@@ -281,6 +295,8 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
     case "diff":
     case "revision-restore":
       return runSyncCommand(p, api, deps, print);
+    case "skill-export":
+      return skillExport(p, api, deps, print);
     case "digest": {
       const body = await api.get<Digest>("/digest", p.query);
       print(body, () => digestLines(body));
@@ -325,7 +341,7 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
         if (base.sha256) filing.base_sha256 = base.sha256;
       }
       const body = await api.post<Saved & Card>("/drops", { ...(p.url ? { url: p.url } : {}), ...(text !== undefined ? { text } : {}), ...filing }, p.idempotencyKey);
-      print(body, () => savedLines(body));
+      print(body, () => savedLines(body, { update: filing.if_exists === "update" }));
       return EXIT.ok;
     }
     case "update": {

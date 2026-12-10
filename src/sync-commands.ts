@@ -30,7 +30,7 @@ interface RawDrop {
 }
 
 /** A drop's raw text at a revision (the latest when none is given), every page of it. */
-async function fetchRaw(api: Api, id: string, revision?: number): Promise<RawDrop> {
+export async function fetchRaw(api: Api, id: string, revision?: number): Promise<RawDrop> {
   let text = "";
   let from: number | null = 0;
   let first: (RawDrop & { next_from?: number | null }) | undefined;

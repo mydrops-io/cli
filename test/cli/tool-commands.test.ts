@@ -210,6 +210,23 @@ describe("digest, ls --group-by and related relevance", () => {
     assert.deepEqual(out.slice(0, 3), ["Design (5)", "  Linear's sidebar", "  All of them: mydrops ls --category design --after 2026-12-03"]);
   });
 
+  it("ls shows a skill's or an instruction's description under its title", async () => {
+    const skill = { ...CARD, id: "s1", title: "Release notes", role: "skill", description: "Write the release notes from CHANGELOG.md." };
+    const { d, out } = signedIn([at("GET", "/drops", () => json(200, { data: [skill, { ...CARD, id: "d2", role: null }], has_more: false, next_cursor: null }))]);
+    assert.equal(await main(["ls", "--role", "any"], d), EXIT.ok);
+    assert.deepEqual(out.slice(0, 2), ["Release notes", "  Skill: Write the release notes from CHANGELOG.md."]);
+    assert.equal(out.filter((l) => /Skill:|Instruction:/.test(l)).length, 1);
+  });
+
+  it("ls --role sends the role filter, and refuses a role list_drops doesn't take", async () => {
+    const { d, seen } = signedIn([at("GET", "/drops", () => json(200, { data: [], has_more: false, next_cursor: null }))]);
+    assert.equal(await main(["ls", "--role", "any", "--json"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { role: "any" });
+    const bad = signedIn();
+    assert.equal(await main(["ls", "--role", "notes"], bad.d), EXIT.usage);
+    assert.match(bad.err.join("\n"), /--role takes skill, instruction or any/);
+  });
+
   it("related shows each drop's relevance, and the hint when nothing is close", async () => {
     const near = signedIn([at("GET", "/drops/d1/related", () => json(200, { data: [{ ...CARD, id: "d2", title: "A near one", score: 0.82, relevance: 0.71 }], has_more: false, next_cursor: null, relevant: true, hint: null }))]);
     assert.equal(await main(["related", "d1"], near.d), EXIT.ok);
@@ -220,3 +237,73 @@ describe("digest, ls --group-by and related relevance", () => {
   });
 });
 
+describe("profile", () => {
+  it("prints the brief, and --json the whole profile", async () => {
+    const body = { person: { id: "u1", name: "Oscar" }, workspace: { id: "w1", name: "Oscar's library" }, status: "draft", updated_at: null, brief: "# Oscar\n\nWorking on the redesign.", who: null, projects: [], themes: [], tools: [], languages: ["en"], taste: null };
+    const { d, out, seen } = signedIn([at("GET", "/profile", () => json(200, body))]);
+    assert.equal(await main(["profile"], d), EXIT.ok);
+    assert.equal(seen[0]!.path, "/profile");
+    assert.deepEqual(out, ["# Oscar", "", "Working on the redesign.", "", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, Agents."]);
+    const j = signedIn([at("GET", "/profile", () => json(200, body))]);
+    assert.equal(await main(["profile", "--json"], j.d), EXIT.ok);
+    assert.deepEqual(JSON.parse(j.out[0]!), body);
+  });
+
+  it("says so when the person turned the profile off", async () => {
+    const body = { person: { id: "u1", name: "Oscar" }, workspace: { id: "w1", name: "Oscar's library" }, status: "off", shared: false, updated_at: null, brief: "", who: null, projects: [], themes: [], tools: [], languages: [], taste: null };
+    const { d, out } = signedIn([at("GET", "/profile", () => json(200, body))]);
+    assert.equal(await main(["profile"], d), EXIT.ok);
+    assert.deepEqual(out, ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents."]);
+  });
+});
+
+describe("by_me, favorite and pinned (Push C)", () => {
+  it("search --favorite --pinned --by-me sends each filter", async () => {
+    const { d, seen } = signedIn([at("GET", "/search", () => json(200, { results: [], mode: "keyword" }))]);
+    assert.equal(await main(["search", "pricing", "--favorite", "--pinned", "--by-me", "--json"], d), EXIT.ok);
+    const q = query(seen[0]!.url);
+    assert.equal(q.favorite, "true");
+    assert.equal(q.pinned, "true");
+    assert.equal(q.by_me, "true");
+  });
+
+  it("ls --pinned --by-me sends each filter", async () => {
+    const { d, seen } = signedIn([at("GET", "/drops", () => json(200, { data: [], has_more: false, next_cursor: null }))]);
+    assert.equal(await main(["ls", "--pinned", "--by-me", "--json"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { pinned: "true", by_me: "true" });
+  });
+
+  it("library prints the favorite, pinned, colored and by-you counts", async () => {
+    const lib = { categories: [], projects: [], tags: [], totals: { drops: 1234, unread: 5, favorite: 3, pinned: 2, colored: 1, by_me: 7 } };
+    const { d, out } = signedIn([at("GET", "/library", () => json(200, lib))]);
+    assert.equal(await main(["library"], d), EXIT.ok);
+    assert.ok(out.includes("1,234 drops, 5 unread, 3 favorites, 2 pinned, 1 with a color, 7 you wrote yourself."), out.join("\n"));
+  });
+
+  it("save --if-exists update says what it replaced", async () => {
+    const body = { drop: CARD, created: false, filed: {}, applied: { project: null, tags: [], replaced: ["title", "note"] } };
+    const { d, out } = signedIn([at("POST", "/drops", () => json(200, body))]);
+    assert.equal(await main(["save", "https://example.test/post", "--if-exists", "update", "--title", "New", "--note", "Why"], d), EXIT.ok);
+    assert.ok(out.includes("  Replaced its title and note."), out.join("\n"));
+  });
+
+  it("save --if-exists update prints only what MyDrops says it replaced, or that nothing changed", async () => {
+    const cases: [string[], string | null][] = [
+      [["title"], "  Replaced its title."],
+      [["note"], "  Replaced its note."],
+      [[], "  Nothing to replace: its title and note are the same."],
+    ];
+    for (const [replaced, line] of cases) {
+      const body = { drop: CARD, created: false, filed: {}, applied: { project: null, tags: [], replaced } };
+      const { d, out } = signedIn([at("POST", "/drops", () => json(200, body))]);
+      assert.equal(await main(["save", "https://example.test/post", "--if-exists", "update", "--note", "Why"], d), EXIT.ok);
+      assert.ok(out.includes(line!), `${replaced.join()}: ${out.join("\n")}`);
+      assert.equal(out.filter((l) => /Replaced its|Nothing to replace/.test(l)).length, 1, replaced.join());
+    }
+    // Without update, an empty list is not news.
+    const body = { drop: CARD, created: false, filed: {}, applied: { project: null, tags: [], replaced: [] } };
+    const plain = signedIn([at("POST", "/drops", () => json(200, body))]);
+    assert.equal(await main(["save", "https://example.test/post", "--if-exists", "return"], plain.d), EXIT.ok);
+    assert.ok(!plain.out.some((l) => /Replaced its|Nothing to replace/.test(l)), plain.out.join("\n"));
+  });
+});

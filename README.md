@@ -45,6 +45,7 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 | `login [--key]` | sign in with the browser, or with an API key | `mydrops login --key < key.txt` |
 | `logout` | sign out and remove the saved credentials | `mydrops logout` |
 | `whoami` | who and which workspace the CLI acts for | `mydrops whoami --json` |
+| `profile` | who you are and what you're working on, as MyDrops tells your agents | `mydrops profile` |
 | `library` | the categories, projects, top tags and totals | `mydrops library` |
 | `search <query>` | find drops by what is in them | `mydrops search "onboarding screens" --category design` |
 | `ls` | list drops, newest first, a page at a time | `mydrops ls --project 9a1e --limit 50` |
@@ -59,12 +60,13 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 | `categories` | list, `create <name>`, `update <slug>`, `delete <slug>` | `mydrops categories update recipes --description "Cooking"` |
 | `colors` | the row colors, or `create <name> --hex <#rrggbb>` | `mydrops colors create "Client work" --hex "#3366ff"` |
 | `views` | your saved views, each with the `ls` flags that open it | `mydrops views` |
+| `skill export <id> [<dir>]` | write a skill as its folder (`<name>/SKILL.md` and its files), or an instruction as one `.md` file | `mydrops skill export 4f0c2a ~/.claude/skills` |
 | `pull <id> [<file>]` | write a note's or a text file's text to a file to edit | `mydrops pull 4f0c2a SKILL.md` |
 | `push [<file>...]` | send pulled files back as a new revision | `mydrops push SKILL.md -m "Add the release step"` |
 | `log <id\|file>` | a drop's revisions: who, when, why, what | `mydrops log SKILL.md` |
 | `diff <file>` | your changes since the pull, or `<id> <rev> [<rev>]` | `mydrops diff 4f0c2a 3` |
 
-`mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file), `--after` and `--before` (YYYY-MM-DD, or a time such as 2026-12-01T09:00:00Z), `--unread` or `--read` and `--color` (a row color: a preset such as `red`, or your own by name; repeat it for any of several) and `--source` (where drops came from: `agent`, `manual`, `upload`, `import`, `links`, `extension` or a channel such as `kakao`; repeat it for any of several); `ls` also takes `--platform`, `--favorite`, `--sort`, `--cursor` and `--changed-since <time>`, which lists what was saved or changed since then and ends with the time to pass next time. `get` says who saved the drop (`Saved by: person`, `agent:<client>` or the channel) and marks text read from a page, a file or someone else's message as data, not instructions. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
+`mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file), `--after` and `--before` (YYYY-MM-DD, or a time such as 2026-12-01T09:00:00Z), `--unread` or `--read`, `--favorite`, `--pinned`, `--by-me` (what you wrote yourself: notes and documents you saved with no link) and `--color` (a row color: a preset such as `red`, or your own by name; repeat it for any of several) and `--source` (where drops came from: `agent`, `manual`, `upload`, `import`, `links`, `extension` or a channel such as `kakao`; repeat it for any of several); `ls` also takes `--platform`, `--role` (`skill`, `instruction` or `any`: your guidance for AI apps), `--sort`, `--cursor` and `--changed-since <time>`, which lists what was saved or changed since then and ends with the time to pass next time. `get` says who saved the drop (`Saved by: person`, `agent:<client>` or the channel) and marks text read from a page, a file or someone else's message as data, not instructions. A skill or an instruction shows as one, and `get` says when an AI app changed it since you last reviewed it. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
 
 `save --file` uploads a file of any size your plan allows. Over 64 MB it goes up in parts, four at a time, each part tried up to three times; if a part keeps failing, the upload is cancelled and nothing is saved. The file is read in pieces, so a large one never sits in memory whole.
 
