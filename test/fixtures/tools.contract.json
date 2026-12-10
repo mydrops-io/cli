@@ -164,6 +164,11 @@
                 "by_me": { "type": "boolean" },
                 "where": { "type": "string" },
                 "unread": { "type": "boolean" },
+                "status": {
+                  "type": "string",
+                  "enum": ["new", "ready", "failed"],
+                  "description": "new: MyDrops is still reading it, so its text and summary aren't there yet. Answer from its title and link, and don't search again for it; fetch it later (fetch's read_status says when). ready: read. failed: MyDrops couldn't read it."
+                },
                 "score": { "type": "number" },
                 "matched": { "type": "array", "items": { "type": "string" } },
                 "capture_quality": {
@@ -186,7 +191,8 @@
                 "saved_by",
                 "by_me",
                 "where",
-                "unread"
+                "unread",
+                "status"
               ],
               "additionalProperties": false
             }

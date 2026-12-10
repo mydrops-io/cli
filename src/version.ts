@@ -1,2 +1,2 @@
 // Kept equal to package.json's version by test/cli/main.test.ts.
-export const VERSION = "0.6.1";
+export const VERSION = "0.6.2";

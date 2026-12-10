@@ -95,6 +95,8 @@ export interface SearchResult {
   score?: number;
   /** The query's words the drop holds. */
   matched?: string[];
+  /** "new" while MyDrops is still reading it. */
+  status?: string;
 }
 
 export interface SearchBody {
@@ -122,6 +124,7 @@ export function searchLines(query: string, body: SearchBody): string[] {
     lines.push(`  ${filedLine(r.categories, r.projects)}`);
     const snip = one(r.snippet);
     if (snip) lines.push(`  ${r.where ? `${one(r.where)}: ` : ""}${short(snip, 160)}`);
+    lines.push(...stillLine(r));
   }
   if (body.hint) lines.push(one(body.hint));
   lines.push(`${results.length} result${results.length === 1 ? "" : "s"}${body.mode === "keyword" ? " (keyword search)" : ""}.`);
@@ -139,10 +142,15 @@ export interface Page {
   groups?: Group[];
 }
 
+/** A drop MyDrops hasn't finished reading (status "new"): its text and summary come in a minute. */
+function stillLine(d: { id?: string; status?: string }): string[] {
+  return d.status === "new" && d.id ? [`  Still reading: run mydrops get ${one(d.id)} in a minute.`] : [];
+}
+
 export function listLines(body: Page): string[] {
   const drops = body.data ?? body.drops ?? [];
   if (!drops.length) return ["No drops."];
-  const lines = drops.flatMap(cardLines);
+  const lines = drops.flatMap((c) => [...cardLines(c), ...stillLine(c)]);
   if (body.has_more && body.next_cursor) lines.push(`More: run the same command with --cursor ${one(body.next_cursor)}`);
   if (body.changed_until) lines.push(`Next time: mydrops ls --changed-since ${one(body.changed_until)}`);
   return lines;

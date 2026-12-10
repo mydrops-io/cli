@@ -333,3 +333,21 @@ describe("by_me, favorite and pinned (Push C)", () => {
     assert.ok(!plain.out.some((l) => /Replaced its|Nothing to replace/.test(l)), plain.out.join("\n"));
   });
 });
+
+describe("a drop MyDrops is still reading", () => {
+  const STILL = "  Still reading: run mydrops get d9 in a minute.";
+  it("search says so under the hit", async () => {
+    const hit = { id: "d9", title: "Linear pricing page", url: "https://mydrops.io/app/d/d9", snippet: "", categories: [], projects: [], where: "title", status: "new" };
+    const { d, out } = signedIn([at("GET", "/search", () => json(200, { results: [hit, { ...hit, id: "d1", title: "Stripe pricing", status: "ready" }], mode: "keyword" }))]);
+    assert.equal(await main(["search", "pricing"], d), EXIT.ok);
+    assert.ok(out.includes(STILL), out.join("\n"));
+    assert.equal(out.filter((l) => l.includes("Still reading")).length, 1);
+  });
+
+  it("ls says so under the card", async () => {
+    const { d, out } = signedIn([at("GET", "/drops", () => json(200, { data: [{ ...CARD, id: "d9", status: "new" }, { ...CARD, id: "d1", status: "ready" }], has_more: false, next_cursor: null }))]);
+    assert.equal(await main(["ls"], d), EXIT.ok);
+    assert.ok(out.includes(STILL), out.join("\n"));
+    assert.equal(out.filter((l) => l.includes("Still reading")).length, 1);
+  });
+});

@@ -2,6 +2,10 @@
 
 Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published by pushing its tag; see [RELEASING.md](RELEASING.md).
 
+## 0.6.2 (10/12/2026)
+
+- `search` and `ls` say when MyDrops is still reading a drop you just saved: "Still reading: run mydrops get <id> in a minute."
+
 ## 0.6.1 (10/12/2026)
 
 - `mydrops profile` lists your skills and instructions after the brief, even when the profile is off, and says which ones an AI app changed since you last reviewed them.
