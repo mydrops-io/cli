@@ -35,7 +35,7 @@ const FROM_THE_FILE = { flag: "--file" } as const;
 
 export const TOOL_COMMANDS: Readonly<Record<string, ToolCommand>> = {
   search: { command: "search", inputs: { query: { arg: "<query>" }, ...FILTERS, limit: { flag: "--limit" } } },
-  fetch: { command: "get", inputs: { id: { arg: "<id>" }, from: { flag: "--from" } } },
+  fetch: { command: "get", inputs: { id: { arg: "<id>" }, from: { flag: "--from" }, revision: { flag: "--revision" }, raw: { flag: "--raw" } } },
   list_drops: {
     command: "ls",
     inputs: {
@@ -70,6 +70,10 @@ export const TOOL_COMMANDS: Readonly<Record<string, ToolCommand>> = {
       upload_id: { command: "save --file uploads the file and finishes the save with its upload_id in one command" },
       idempotency_key: { flag: "--idempotency-key" },
       if_exists: { flag: "--if-exists" },
+      replaces: { flag: "--replaces" },
+      base_revision: { flag: "--base-revision" },
+      base_sha256: { command: "save --replaces reads the drop raw and sends its sha256" },
+      allow_shrink: { flag: "--allow-shrink" },
       items: { omitted: "One drop per command: run save once per link or file, each with its own --idempotency-key." },
     },
   },
@@ -113,4 +117,28 @@ export const TOOL_COMMANDS: Readonly<Record<string, ToolCommand>> = {
   list_colors: { command: "colors", inputs: {} },
   create_color: { command: "colors create", inputs: { name: { arg: "<name>" }, hex: { flag: "--hex" } } },
   list_views: { command: "views", inputs: {} },
+  edit_drop: {
+    command: "push",
+    inputs: {
+      id: { command: "pull records it in .mydrops.json beside the file" },
+      base_revision: { command: "pull records the revision it wrote; push sends it" },
+      edits: { omitted: "push sends the whole file with base_sha256; edits are for an agent changing a part of the raw text" },
+      text: { arg: "<file>" },
+      base_sha256: { command: "pull records the server's sha256 of what it wrote; push sends it" },
+      allow_shrink: { flag: "--allow-shrink" },
+      title: { flag: "--title" },
+      message: { flag: "--message" },
+      idempotency_key: { command: "push makes one from the drop, the base revision and the text, so a re-run can't make two revisions" },
+    },
+  },
+  history: { command: "log", inputs: { id: { arg: "<id|file>" }, limit: { flag: "--limit" }, cursor: { flag: "--cursor" } } },
+  restore_revision: {
+    command: "restore",
+    inputs: {
+      id: { arg: "<id>" },
+      revision: { flag: "--revision" },
+      base_revision: { omitted: "restore --revision brings that revision back over whatever is newest; it never needs the current one." },
+      message: { flag: "--message" },
+    },
+  },
 };

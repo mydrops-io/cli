@@ -17,7 +17,7 @@ describe("parseCli", () => {
   });
 
   it("has every command of the public table", () => {
-    assert.deepEqual(COMMANDS.map((c) => c.name), ["init", "login", "logout", "whoami", "library", "search", "ls", "digest", "get", "related", "save", "update", "trash", "restore", "projects", "categories", "colors", "views"]);
+    assert.deepEqual(COMMANDS.map((c) => c.name), ["init", "login", "logout", "whoami", "library", "search", "ls", "digest", "get", "related", "save", "update", "trash", "restore", "projects", "categories", "colors", "views", "pull", "push", "log", "diff"]);
   });
 
   it("reads init's switches and repeatable --agent", () => {

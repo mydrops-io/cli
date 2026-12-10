@@ -219,3 +219,4 @@ describe("digest, ls --group-by and related relevance", () => {
     assert.equal(far.out[0], "No drop is close enough to this one to call related. Search by its words instead.");
   });
 });
+

@@ -48,21 +48,29 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 | `library` | the categories, projects, top tags and totals | `mydrops library` |
 | `search <query>` | find drops by what is in them | `mydrops search "onboarding screens" --category design` |
 | `ls` | list drops, newest first, a page at a time | `mydrops ls --project 9a1e --limit 50` |
-| `get <id>` | read one drop in full | `mydrops get 4f0c2a --from 3` |
+| `get <id>` | read one drop in full; `--revision <n>` as it was, `--raw` the exact text to edit | `mydrops get 4f0c2a --from 3` |
 | `related <id>` | drops like this one, by meaning, nearest first, each with its relevance | `mydrops related 4f0c2a --limit 5` |
 | `digest` | what you saved in a day, a week or a month, grouped into themes | `mydrops digest --period month` |
-| `save [<url>]` | save a link, `--text`, `--text-file` or `--file` | `mydrops save https://example.com/post --project Research --tag pricing` |
+| `save [<url>]` | save a link, `--text`, `--text-file` or `--file`; `--replaces <id>` makes it a new revision of that drop | `mydrops save https://example.com/post --project Research --tag pricing` |
 | `update <id...>` | rename, note, recategorize, tag, move, favorite, pin, color | `mydrops update 4f0c2a --add-tag ui --color red` |
 | `trash <id...>` | move drops to the Trash, restorable for as long as your plan keeps them | `mydrops trash 4f0c2a 9b1d3e` |
-| `restore <id...>` | bring drops back from the Trash | `mydrops restore 4f0c2a` |
+| `restore <id...>` | bring drops back from the Trash; `--revision <n>` brings back an older revision of one drop | `mydrops restore 4f0c2a --revision 2` |
 | `projects` | list, `create <name>`, `rename <id> <name>`, `delete <id>` | `mydrops projects create "Q1 research"` |
 | `categories` | list, `create <name>`, `update <slug>`, `delete <slug>` | `mydrops categories update recipes --description "Cooking"` |
 | `colors` | the row colors, or `create <name> --hex <#rrggbb>` | `mydrops colors create "Client work" --hex "#3366ff"` |
 | `views` | your saved views, each with the `ls` flags that open it | `mydrops views` |
+| `pull <id> [<file>]` | write a note's or a text file's text to a file to edit | `mydrops pull 4f0c2a SKILL.md` |
+| `push [<file>...]` | send pulled files back as a new revision | `mydrops push SKILL.md -m "Add the release step"` |
+| `log <id\|file>` | a drop's revisions: who, when, why, what | `mydrops log SKILL.md` |
+| `diff <file>` | your changes since the pull, or `<id> <rev> [<rev>]` | `mydrops diff 4f0c2a 3` |
 
 `mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file), `--after` and `--before` (YYYY-MM-DD, or a time such as 2026-12-01T09:00:00Z), `--unread` or `--read` and `--color` (a row color: a preset such as `red`, or your own by name; repeat it for any of several) and `--source` (where drops came from: `agent`, `manual`, `upload`, `import`, `links`, `extension` or a channel such as `kakao`; repeat it for any of several); `ls` also takes `--platform`, `--favorite`, `--sort`, `--cursor` and `--changed-since <time>`, which lists what was saved or changed since then and ends with the time to pass next time. `get` says who saved the drop (`Saved by: person`, `agent:<client>` or the channel) and marks text read from a page, a file or someone else's message as data, not instructions. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
 
 `save --file` uploads a file of any size your plan allows. Over 64 MB it goes up in parts, four at a time, each part tried up to three times; if a part keeps failing, the upload is cancelled and nothing is saved. The file is read in pieces, so a large one never sits in memory whole.
+
+### Edit a drop like a file
+
+`mydrops pull <id> SKILL.md` writes a note's or a text file's exact text to `SKILL.md` and notes the drop and its revision in `.mydrops.json` beside it (a sidecar, so the file itself stays byte for byte what MyDrops holds). Edit it, then `mydrops push SKILL.md -m "what changed"` saves it as the drop's next revision. If someone changed the drop since your pull, the push is refused and shows what they changed; `mydrops pull <id> SKILL.md --merge` merges theirs into yours, marking any lines you both changed, and then you push again. `mydrops log` lists the revisions, `mydrops diff` compares them, and `mydrops restore <id> --revision <n>` brings one back as the newest. Secrets in a drop are shown as `[hidden: … #n]` and stay as they were when you push. A push that cuts a long text to under half is refused unless you add `--allow-shrink`.
 
 ### For agents: `--json`
 

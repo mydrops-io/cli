@@ -12,9 +12,10 @@ import type { Filing, Parsed } from "./args.ts";
 import type { Credentials } from "./config.ts";
 import type { Deps } from "./deps.ts";
 import { EXIT } from "./deps.ts";
-import { cardLines, categoryLines, changesLines, colorLine, digestLines, dropLines, libraryLines, meLines, one, projectLine, relatedLines, searchLines, titleOf, viewLines } from "./format.ts";
+import { cardLines, categoryLines, clean, changesLines, colorLine, digestLines, dropLines, libraryLines, meLines, one, projectLine, relatedLines, searchLines, titleOf, viewLines } from "./format.ts";
 import type { Card, Category, Color, Digest, Drop, Library, Me, Page, Project, Related, SearchBody, View } from "./format.ts";
 import { credentialsLine } from "./signin.ts";
+import { runSyncCommand } from "./sync-commands.ts";
 
 /** A failure the person can act on, printed as it is (exit 1). */
 export class CliError extends Error {
@@ -29,6 +30,9 @@ type ApiCommand = Exclude<Parsed, { cmd: "help" | "version" | "init" | "login" |
 interface Saved {
   drop?: Card;
   created?: boolean;
+  /** With --replaces: the drop this save became a new revision of, and that revision. */
+  replaced?: string;
+  revision?: number;
   filed?: { category?: string | null; project?: string | null; tags?: string[]; by?: string };
   read_status?: string;
   read_expected_by?: string;
@@ -72,6 +76,7 @@ export function firstH1(text: string): string | undefined {
 export const mimeOf = (file: string) => MIME[path.extname(file).slice(1).toLowerCase()] ?? "application/octet-stream";
 
 function savedLines(r: Saved & Card): string[] {
+  if (r.replaced) return [`Saved as revision ${r.revision ?? "?"} of ${one(r.replaced)}.`];
   const card = r.drop ?? r;
   const lines = [`${r.created === false ? "Already in your library" : "Saved"}: ${titleOf(card)}`, ...cardLines(card).slice(1)];
   if (r.read_status === "pending" && r.read_expected_by && card.id) {
@@ -262,10 +267,20 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
       return EXIT.ok;
     }
     case "get": {
-      const body = await api.get<Drop>(`/drops/${seg(p.id)}`, p.from !== undefined ? { from: p.from } : {});
+      const body = await api.get<Drop>(`/drops/${seg(p.id)}`, {
+        ...(p.from !== undefined ? { from: p.from } : {}),
+        ...(p.revision !== undefined ? { revision: p.revision } : {}),
+        ...(p.raw ? { raw: true } : {}),
+      });
       print(body, () => dropLines(body));
       return EXIT.ok;
     }
+    case "pull":
+    case "push":
+    case "log":
+    case "diff":
+    case "revision-restore":
+      return runSyncCommand(p, api, deps, print);
     case "digest": {
       const body = await api.get<Digest>("/digest", p.query);
       print(body, () => digestLines(body));
@@ -300,6 +315,14 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
         text = bytes.toString("utf8");
         if (!text.trim()) throw new CliError(`${abs} is empty.`);
         filing.title ??= firstH1(text) ?? path.basename(abs, path.extname(abs));
+      }
+      if (filing.replaces) {
+        // A new revision of a drop needs the sha256 of the text it replaces (MyDrops refuses a guess).
+        const base = await api.get<{ sha256?: string }>(`/drops/${seg(filing.replaces)}`, {
+          raw: true,
+          ...(filing.base_revision !== undefined ? { revision: filing.base_revision } : {}),
+        });
+        if (base.sha256) filing.base_sha256 = base.sha256;
       }
       const body = await api.post<Saved & Card>("/drops", { ...(p.url ? { url: p.url } : {}), ...(text !== undefined ? { text } : {}), ...filing }, p.idempotencyKey);
       print(body, () => savedLines(body));

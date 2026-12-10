@@ -1,6 +1,6 @@
 // The command line, as fixed in the public contract:
 //   mydrops init | login | logout | whoami | library | search | ls | digest | get | related | save | update |
-//           trash | restore | projects | categories | colors | views
+//           trash | restore | projects | categories | colors | views | pull | push | log | diff
 // Every command takes --json (the API's JSON on stdout, nothing else) and --help.
 import { parseArgs } from "node:util";
 import type { ParseArgsConfig } from "node:util";
@@ -113,11 +113,15 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "get",
-    usage: "mydrops get <id> [--from <n>]",
+    usage: "mydrops get <id> [--from <n>] [--revision <n>] [--raw]",
     summary: "read one drop in full: its text, properties and where it came from",
-    examples: ["mydrops get 4f0c2a", "mydrops get 4f0c2a --from 3"],
-    options: { ...json, from: S },
-    help: [["--from <n>", "read on in a long file: the next_from the last answer gave, unchanged"]],
+    examples: ["mydrops get 4f0c2a", "mydrops get 4f0c2a --from 3", "mydrops get 4f0c2a --revision 2 --raw"],
+    options: { ...json, from: S, revision: S, raw: B },
+    help: [
+      ["--from <n>", "read on in a long file: the next_from the last answer gave, unchanged"],
+      ["--revision <n>", "the drop as it was at this revision (mydrops log lists them)"],
+      ["--raw", "the exact text you can edit and push back, with secrets shown as [hidden: … #n]"],
+    ],
   },
   {
     name: "related",
@@ -137,7 +141,7 @@ export const COMMANDS: CommandSpec[] = [
       "mydrops save --text-file notes.md --category research --tag pricing --tag q1",
       "mydrops save --file deck.pdf --project Redesign",
     ],
-    options: { ...json, text: S, "text-file": S, file: S, title: S, note: S, category: S, project: S, tag: M, "idempotency-key": S, "if-exists": S },
+    options: { ...json, text: S, "text-file": S, file: S, title: S, note: S, category: S, project: S, tag: M, "idempotency-key": S, replaces: S, "base-revision": S, "allow-shrink": B, "if-exists": S },
     help: [
       ["--text <text>", "save text: up to 100,000 characters is a note, longer is a Markdown file"],
       ["--text-file <path>", "save the text of this file"],
@@ -149,6 +153,9 @@ export const COMMANDS: CommandSpec[] = [
       ["--tag <tag>", "a tag, repeatable"],
       ["--idempotency-key <key>", "8 to 255 characters; the same key again within 24 hours answers the first save, so a retry cannot save twice"],
       ["--if-exists <what>", "for a link the library has: return (default) that drop, update its title and note, or new: a new note holding it"],
+      ["--replaces <id>", "add this as a new revision of that drop instead of a second drop"],
+      ["--base-revision <n>", "with --replaces: refuse if the drop moved past this revision"],
+      ["--allow-shrink", "with --replaces: send it even when it cuts a long text to under half"],
     ],
   },
   {
@@ -191,7 +198,17 @@ export const COMMANDS: CommandSpec[] = [
     ],
   },
   { name: "trash", usage: "mydrops trash <id...>", summary: "move drops to the Trash, where they can be restored for as long as your plan keeps them (100 ids a call; more go in batches)", examples: ["mydrops trash 4f0c2a 9b1d3e"], options: { ...json }, help: [] },
-  { name: "restore", usage: "mydrops restore <id...>", summary: "bring drops back from the Trash", examples: ["mydrops restore 4f0c2a"], options: { ...json }, help: [] },
+  {
+    name: "restore",
+    usage: "mydrops restore <id...> | restore <id> --revision <n> [-m <message>]",
+    summary: "bring drops back from the Trash; with --revision, bring back an older revision of one drop as a new revision",
+    examples: ["mydrops restore 4f0c2a", 'mydrops restore 4f0c2a --revision 2 -m "Back to the short version"'],
+    options: { ...json, revision: S, message: { type: "string", short: "m" } },
+    help: [
+      ["--revision <n>", "the revision to bring back (mydrops log lists them); nothing is lost, it becomes the newest"],
+      ["-m, --message <text>", "why, as a commit message says it"],
+    ],
+  },
   {
     name: "projects",
     usage: "mydrops projects | projects create <name> | projects rename <id> <name> | projects delete <id>",
@@ -220,6 +237,50 @@ export const COMMANDS: CommandSpec[] = [
     help: [["--hex <#rrggbb>", "the new color (create)"]],
   },
   { name: "views", usage: "mydrops views", summary: "your saved views, each with the mydrops ls flags that open it", examples: ["mydrops views", "mydrops views --json"], options: { ...json }, help: [] },
+  {
+    name: "pull",
+    usage: "mydrops pull <id> [<file>] [--merge | --force]",
+    summary: "write a note's or a text file's text to a file you can edit, and remember its revision (in .mydrops.json beside it)",
+    examples: ["mydrops pull 4f0c2a SKILL.md", "mydrops pull 4f0c2a SKILL.md --merge"],
+    options: { ...json, merge: B, force: B },
+    help: [
+      ["<file>", "where to write it; by default the drop's file name, or its title with .md"],
+      ["--merge", "the drop changed and so did your file: merge both, marking lines both changed"],
+      ["--force", "overwrite your file's changes with the drop's text"],
+    ],
+  },
+  {
+    name: "push",
+    usage: 'mydrops push [<file>...] [-m <message>] [--title <title>]',
+    summary: "send pulled files back as a new revision; refused if the drop changed since your pull",
+    examples: ['mydrops push SKILL.md -m "Add the release step"', 'mydrops push -m "Weekly update"'],
+    options: { ...json, message: { type: "string", short: "m" }, title: S, "allow-shrink": B },
+    help: [
+      ["<file>", "the files to push; by default every pulled file in this folder that changed"],
+      ["-m, --message <text>", "what changed, as a commit message says it (up to 200 characters)"],
+      ["--title <title>", "a new title for the drop too"],
+      ["--allow-shrink", "send it even when it cuts a long text to under half (MyDrops refuses that otherwise)"],
+    ],
+  },
+  {
+    name: "log",
+    usage: "mydrops log <id|file> [--limit <n>] [--cursor <cursor>]",
+    summary: "a drop's revisions, newest first: who changed it, when, why and what",
+    examples: ["mydrops log 4f0c2a", "mydrops log SKILL.md --limit 5"],
+    options: { ...json, limit: S, cursor: S },
+    help: [
+      ["--limit <n>", "how many revisions, 1 to 50 (default 20)"],
+      ["--cursor <cursor>", "the next page, from the last answer"],
+    ],
+  },
+  {
+    name: "diff",
+    usage: "mydrops diff <file> | diff <id|file> <revision> [<revision>]",
+    summary: "what changed: your file since the pull, a revision against the latest, or two revisions",
+    examples: ["mydrops diff SKILL.md", "mydrops diff 4f0c2a 3", "mydrops diff 4f0c2a 3 5"],
+    options: {},
+    help: [],
+  },
 ];
 
 export const commandSpec = (name: string) => COMMANDS.find((c) => c.name === name);
@@ -230,6 +291,13 @@ export interface Filing {
   category?: string;
   project?: string;
   tags?: string[];
+  /** A drop this save becomes a new revision of. */
+  replaces?: string;
+  base_revision?: number;
+  /** With replaces: the server's sha256 of the text it replaces (the CLI reads it). */
+  base_sha256?: string;
+  /** With replaces: cut a long text to under half on purpose. */
+  allow_shrink?: boolean;
   /** For a link the library has: return (default), update or new. */
   if_exists?: "return" | "update" | "new";
 }
@@ -259,9 +327,13 @@ export type Parsed =
   | { cmd: "library"; json: boolean }
   | { cmd: "search"; json: boolean; query: Query; ignored?: string[] }
   | { cmd: "ls"; json: boolean; query: Query; ignored?: string[] }
-  | { cmd: "get"; json: boolean; id: string; from?: number }
+  | { cmd: "get"; json: boolean; id: string; from?: number; revision?: number; raw?: boolean }
   | { cmd: "digest"; json: boolean; query: Query }
-
+  | { cmd: "revision-restore"; json: boolean; id: string; revision: number; message?: string }
+  | { cmd: "pull"; json: boolean; id: string; file?: string; merge: boolean; force: boolean }
+  | { cmd: "push"; json: boolean; files: string[]; message?: string; title?: string; allowShrink?: boolean }
+  | { cmd: "log"; json: boolean; target: string; limit?: number; cursor?: string }
+  | { cmd: "diff"; json: boolean; target: string; from?: number; to?: number }
   | { cmd: "related"; json: boolean; id: string; limit?: number }
   | { cmd: "colors"; json: boolean; action: "list" | "create"; name?: string; hex?: string }
   | { cmd: "views"; json: boolean }
@@ -484,7 +556,15 @@ export function parseCli(argv: string[]): Parsed {
     case "get": {
       if (positionals.length !== 1) throw new UsageError(`get takes one drop id. Usage: ${spec.usage}`);
       const from = whole("from", values.from, 0);
-      return { cmd: "get", json: asJson, id: positionals[0]!, ...(from !== undefined ? { from } : {}) };
+      const revision = whole("revision", values.revision, 1);
+      return {
+        cmd: "get",
+        json: asJson,
+        id: positionals[0]!,
+        ...(from !== undefined ? { from } : {}),
+        ...(revision !== undefined ? { revision } : {}),
+        ...(values.raw === true ? { raw: true } : {}),
+      };
     }
     case "digest": {
       none();
@@ -542,8 +622,15 @@ export function parseCli(argv: string[]): Parsed {
         ...(str(values.category) ? { category: str(values.category) } : {}),
         ...(str(values.project) ? { project: str(values.project) } : {}),
         ...(tags.length ? { tags } : {}),
+        ...(str(values.replaces) ? { replaces: str(values.replaces) } : {}),
         ...ifExists(values["if-exists"]),
+        ...(values["base-revision"] !== undefined ? { base_revision: whole("base-revision", values["base-revision"], 1) } : {}),
       };
+      if (filing.base_revision !== undefined && !filing.replaces) throw new UsageError("--base-revision goes with --replaces <id>: the drop this save becomes a new revision of.");
+      if (values["allow-shrink"] === true) {
+        if (!filing.replaces) throw new UsageError("--allow-shrink goes with --replaces <id>: it lets a new revision cut a long text to under half.");
+        filing.allow_shrink = true;
+      }
       return { cmd: "save", json: asJson, ...(url ? { url } : {}), ...(text !== undefined ? { text } : {}), ...(textFile ? { textFile } : {}), ...(file ? { file } : {}), filing, ...idemKey(values["idempotency-key"]) };
     }
     case "update": {
@@ -573,9 +660,40 @@ export function parseCli(argv: string[]): Parsed {
       if (!Object.keys(patch).length && !ignored.ignored) throw new UsageError(`update needs at least one change. Usage: ${spec.usage}`);
       return { cmd: "update", json: asJson, ids: list_, patch, ...idemKey(values["idempotency-key"]), ...ignored };
     }
+    case "restore": {
+      if (values.revision !== undefined) {
+        const list_ = ids(spec, positionals);
+        if (list_.length !== 1) throw new UsageError(`--revision restores one drop at a time: mydrops restore <id> --revision <n>`);
+        const message = str(values.message);
+        return { cmd: "revision-restore", json: asJson, id: list_[0]!, revision: whole("revision", values.revision, 1)!, ...(message ? { message } : {}) };
+      }
+      return { cmd: "restore", json: asJson, ids: ids(spec, positionals) };
+    }
     case "trash":
-    case "restore":
       return { cmd: spec.name, json: asJson, ids: ids(spec, positionals) };
+    case "pull": {
+      if (positionals.length < 1 || positionals.length > 2) throw new UsageError(`pull takes a drop id and, if you like, a file. Usage: ${spec.usage}`);
+      if (values.merge === true && values.force === true) throw new UsageError("Use --merge to keep your changes and the drop's, or --force to drop yours, not both.");
+      return { cmd: "pull", json: asJson, id: positionals[0]!, ...(positionals[1] ? { file: positionals[1] } : {}), merge: values.merge === true, force: values.force === true };
+    }
+    case "push": {
+      const message = str(values.message);
+      const title = str(values.title);
+      return { cmd: "push", json: asJson, files: positionals, ...(message ? { message } : {}), ...(title ? { title } : {}), ...(values["allow-shrink"] === true ? { allowShrink: true } : {}) };
+    }
+    case "log": {
+      if (positionals.length !== 1) throw new UsageError(`log takes one drop id or pulled file. Usage: ${spec.usage}`);
+      const limit = whole("limit", values.limit, 1);
+      const cursor = str(values.cursor);
+      return { cmd: "log", json: asJson, target: positionals[0]!, ...(limit !== undefined ? { limit } : {}), ...(cursor ? { cursor } : {}) };
+    }
+    case "diff": {
+      if (positionals.length < 1 || positionals.length > 3) throw new UsageError(`diff takes a pulled file, or a drop id or file and one or two revisions. Usage: ${spec.usage}`);
+      const [target, a, b] = positionals;
+      const from = whole("revision", a, 1);
+      const to = whole("revision", b, 1);
+      return { cmd: "diff", json: false, target: target!, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) };
+    }
     case "projects": {
       const [action, ...args] = positionals;
       if (action === undefined) return { cmd: "projects", json: asJson, action: "list" };

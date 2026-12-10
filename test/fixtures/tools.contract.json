@@ -209,6 +209,16 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "revision": {
+            "description": "Read this revision (from history) instead of the latest.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "raw": {
+            "description": "true: the exact text to edit (a note's body or a text file's contents), whole in one answer (up to 1 MB; next_from is null), secrets as [hidden: … #n] masks, with metadata.sha256 and metadata.chars. Fetch with raw before edit_drop.",
+            "type": "boolean"
           }
         },
         "required": ["id"],
@@ -318,6 +328,12 @@
                   "untrusted_message"
                 ]
               },
+              "revision": { "type": "number" },
+              "updated_at": { "type": "string" },
+              "updated_by": { "type": "string" },
+              "latest_revision": { "type": "number" },
+              "sha256": { "type": "string" },
+              "chars": { "type": "number" },
               "read_status": {
                 "type": "string",
                 "enum": [
@@ -351,6 +367,9 @@
               "author",
               "next_from",
               "text_trust",
+              "revision",
+              "updated_at",
+              "updated_by",
               "read_status",
               "final_url",
               "chars_read"
@@ -596,7 +615,9 @@
                   ]
                 },
                 "saved_at": { "type": "string" },
-                "updated_at": { "type": "string" }
+                "updated_at": { "type": "string" },
+                "revision": { "type": "number" },
+                "updated_by": { "type": "string" }
               },
               "required": [
                 "id",
@@ -618,7 +639,9 @@
                 "status",
                 "file",
                 "saved_at",
-                "updated_at"
+                "updated_at",
+                "revision",
+                "updated_by"
               ],
               "additionalProperties": false
             }
@@ -727,7 +750,9 @@
                         ]
                       },
                       "saved_at": { "type": "string" },
-                      "updated_at": { "type": "string" }
+                      "updated_at": { "type": "string" },
+                      "revision": { "type": "number" },
+                      "updated_by": { "type": "string" }
                     },
                     "required": [
                       "id",
@@ -749,7 +774,9 @@
                       "status",
                       "file",
                       "saved_at",
-                      "updated_at"
+                      "updated_at",
+                      "revision",
+                      "updated_by"
                     ],
                     "additionalProperties": false
                   }
@@ -940,7 +967,9 @@
                         ]
                       },
                       "saved_at": { "type": "string" },
-                      "updated_at": { "type": "string" }
+                      "updated_at": { "type": "string" },
+                      "revision": { "type": "number" },
+                      "updated_by": { "type": "string" }
                     },
                     "required": [
                       "id",
@@ -962,7 +991,9 @@
                       "status",
                       "file",
                       "saved_at",
-                      "updated_at"
+                      "updated_at",
+                      "revision",
+                      "updated_by"
                     ],
                     "additionalProperties": false
                   }
@@ -1105,6 +1136,8 @@
                 },
                 "saved_at": { "type": "string" },
                 "updated_at": { "type": "string" },
+                "revision": { "type": "number" },
+                "updated_by": { "type": "string" },
                 "score": { "type": "number" },
                 "relevance": { "type": "number" }
               },
@@ -1129,6 +1162,8 @@
                 "file",
                 "saved_at",
                 "updated_at",
+                "revision",
+                "updated_by",
                 "score"
               ],
               "additionalProperties": false
@@ -1340,6 +1375,27 @@
             "type": "string",
             "enum": ["return", "update", "new"]
           },
+          "replaces": {
+            "description": "A drop's id: text (or title) becomes a new revision of it instead of a second drop. Answers created false, revision and replaced.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "base_revision": {
+            "description": "With replaces: the revision you read; a stale one answers conflict. Left out, the current one.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "base_sha256": {
+            "description": "Required with replaces and text: metadata.sha256 from fetch with raw: true.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "allow_shrink": {
+            "description": "With replaces: true if you mean to cut a long text to under half its length.",
+            "type": "boolean"
+          },
           "items": {
             "description": "Several drops in one call: 1 to 20 items, each with the fields above and its own idempotency_key. Leave the other fields out when you send items. Each item is saved on its own: one that fails doesn't stop the rest. Answers results, one per item in order (the drop card, or its error), with saved and failed counts.",
             "minItems": 1,
@@ -1403,6 +1459,27 @@
                   "description": "For a link already saved: return (default) answers that drop and adds the project and tags; update also replaces its title and note (applied.replaced lists what was; empty until drops keep revisions); new keeps text and note as a new note holding the link.",
                   "type": "string",
                   "enum": ["return", "update", "new"]
+                },
+                "replaces": {
+                  "description": "A drop's id: text (or title) becomes a new revision of it instead of a second drop. Answers created false, revision and replaced.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "base_revision": {
+                  "description": "With replaces: the revision you read; a stale one answers conflict. Left out, the current one.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "base_sha256": {
+                  "description": "Required with replaces and text: metadata.sha256 from fetch with raw: true.",
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "allow_shrink": {
+                  "description": "With replaces: true if you mean to cut a long text to under half its length.",
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false
@@ -1490,7 +1567,9 @@
                 ]
               },
               "saved_at": { "type": "string" },
-              "updated_at": { "type": "string" }
+              "updated_at": { "type": "string" },
+              "revision": { "type": "number" },
+              "updated_by": { "type": "string" }
             },
             "required": [
               "id",
@@ -1512,7 +1591,9 @@
               "status",
               "file",
               "saved_at",
-              "updated_at"
+              "updated_at",
+              "revision",
+              "updated_by"
             ],
             "additionalProperties": false
           },
@@ -1559,6 +1640,9 @@
             "required": ["project", "tags", "replaced"],
             "additionalProperties": false
           },
+          "revision": { "type": "number" },
+          "replaced": { "type": "string" },
+          "sha256": { "type": "string" },
           "read_status": {
             "type": "string",
             "enum": [
@@ -1668,7 +1752,9 @@
                       ]
                     },
                     "saved_at": { "type": "string" },
-                    "updated_at": { "type": "string" }
+                    "updated_at": { "type": "string" },
+                    "revision": { "type": "number" },
+                    "updated_by": { "type": "string" }
                   },
                   "required": [
                     "id",
@@ -1690,7 +1776,9 @@
                     "status",
                     "file",
                     "saved_at",
-                    "updated_at"
+                    "updated_at",
+                    "revision",
+                    "updated_by"
                   ],
                   "additionalProperties": false
                 },
@@ -1908,7 +1996,9 @@
                 ]
               },
               "saved_at": { "type": "string" },
-              "updated_at": { "type": "string" }
+              "updated_at": { "type": "string" },
+              "revision": { "type": "number" },
+              "updated_by": { "type": "string" }
             },
             "required": [
               "id",
@@ -1930,7 +2020,9 @@
               "status",
               "file",
               "saved_at",
-              "updated_at"
+              "updated_at",
+              "revision",
+              "updated_by"
             ],
             "additionalProperties": false
           }
@@ -2108,7 +2200,9 @@
                   ]
                 },
                 "saved_at": { "type": "string" },
-                "updated_at": { "type": "string" }
+                "updated_at": { "type": "string" },
+                "revision": { "type": "number" },
+                "updated_by": { "type": "string" }
               },
               "required": [
                 "id",
@@ -2130,7 +2224,9 @@
                 "status",
                 "file",
                 "saved_at",
-                "updated_at"
+                "updated_at",
+                "revision",
+                "updated_by"
               ],
               "additionalProperties": false
             }
@@ -2261,7 +2357,9 @@
                   ]
                 },
                 "saved_at": { "type": "string" },
-                "updated_at": { "type": "string" }
+                "updated_at": { "type": "string" },
+                "revision": { "type": "number" },
+                "updated_by": { "type": "string" }
               },
               "required": [
                 "id",
@@ -2283,7 +2381,9 @@
                 "status",
                 "file",
                 "saved_at",
-                "updated_at"
+                "updated_at",
+                "revision",
+                "updated_by"
               ],
               "additionalProperties": false
             }
@@ -2588,6 +2688,459 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": { "taskSupport": "forbidden" }
+    },
+    {
+      "name": "edit_drop",
+      "title": "Edit a drop",
+      "description": "Change a note's body or a text file's contents (Markdown, txt, JSON, code), or a title, against the revision you read. Fetch it with raw: true first. Send base_revision (metadata.revision) and edits: [{ old_text, new_text }], each old_text found once; or the whole text with base_sha256 (metadata.sha256). Keep [hidden: … #n] masks. A stale revision answers conflict: fetch again, merge, retry. Returns the drop, its new revision and sha256.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The drop's id."
+          },
+          "base_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "metadata.revision from the fetch you edited: a stale one answers conflict."
+          },
+          "edits": {
+            "description": "The usual way: [{ old_text, new_text }], applied in order to the raw text. Each old_text must occur exactly once (copy it from the raw fetch, masks included); one that doesn't refuses the call and changes nothing.",
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1048576
+                },
+                "new_text": { "type": "string", "maxLength": 1048576 }
+              },
+              "required": ["old_text", "new_text"]
+            }
+          },
+          "text": {
+            "description": "Instead of edits: the whole new text, from fetch with raw: true, with base_sha256. Keep each [hidden: … #n] mask as it is, or delete it to remove that secret.",
+            "type": "string",
+            "maxLength": 1048576
+          },
+          "base_sha256": {
+            "description": "Required with text: metadata.sha256 from the raw fetch (or sha256 from your last edit's answer), so a part of the text can't replace the whole.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "allow_shrink": {
+            "description": "true if you mean to cut a text of 1,000 characters or more to under half its length; otherwise that is refused.",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "A new title; null clears it.",
+            "anyOf": [
+              { "type": "string", "maxLength": 500 },
+              { "type": "null" }
+            ]
+          },
+          "message": {
+            "description": "What changed and why, like a commit message (up to 200 characters).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "idempotency_key": {
+            "description": "8 to 255 characters: the same key and inputs within 24 hours answer the first edit again.",
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 255
+          }
+        },
+        "required": ["id", "base_revision"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "drop": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "kind": {
+                "type": "string",
+                "enum": ["link", "image", "file", "note"]
+              },
+              "title": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "app_url": { "type": "string" },
+              "platform": { "type": "string" },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "agent",
+                  "slack",
+                  "manual",
+                  "upload",
+                  "import",
+                  "links",
+                  "extension",
+                  "email",
+                  "telegram",
+                  "kakao",
+                  "whatsapp",
+                  "messenger",
+                  "teams",
+                  "discord"
+                ]
+              },
+              "saved_by": { "type": "string" },
+              "summary": {
+                "anyOf": [{ "type": "string" }, { "type": "null" }]
+              },
+              "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "categories": { "type": "array", "items": { "type": "string" } },
+              "tags": { "type": "array", "items": { "type": "string" } },
+              "projects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" }
+                  },
+                  "required": ["id", "name"],
+                  "additionalProperties": false
+                }
+              },
+              "favorite": { "type": "boolean" },
+              "pinned": { "type": "boolean" },
+              "color": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "status": {
+                "type": "string",
+                "enum": ["new", "ready", "failed"]
+              },
+              "file": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": "string" },
+                      "ext": { "type": "string" },
+                      "size": { "type": "number" },
+                      "mime": { "type": "string" }
+                    },
+                    "required": ["id", "name", "ext", "size", "mime"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "saved_at": { "type": "string" },
+              "updated_at": { "type": "string" },
+              "revision": { "type": "number" },
+              "updated_by": { "type": "string" }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "url",
+              "app_url",
+              "platform",
+              "source",
+              "saved_by",
+              "summary",
+              "note",
+              "categories",
+              "tags",
+              "projects",
+              "favorite",
+              "pinned",
+              "color",
+              "status",
+              "file",
+              "saved_at",
+              "updated_at",
+              "revision",
+              "updated_by"
+            ],
+            "additionalProperties": false
+          },
+          "revision": { "type": "number" },
+          "previous_revision": { "type": "number" },
+          "sha256": { "type": "string" }
+        },
+        "required": ["drop", "revision", "previous_revision"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Edit a drop",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": { "taskSupport": "forbidden" }
+    },
+    {
+      "name": "history",
+      "title": "A drop's history",
+      "description": "A drop's revisions, newest first: revision, when, by (person, agent:<client> or a channel), by_name, message and what changed (title, note, text, file, tags, categories, projects). Read one with fetch and revision; bring one back with restore_revision. Secrets show as [hidden] in older revisions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The drop's id."
+          },
+          "limit": {
+            "default": 20,
+            "description": "1 to 50 a page (default 20).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "description": "next_cursor from the previous page, unchanged.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "required": ["id"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "revision": { "type": "number" },
+                "at": { "type": "string" },
+                "by": { "type": "string" },
+                "by_name": {
+                  "anyOf": [{ "type": "string" }, { "type": "null" }]
+                },
+                "message": {
+                  "anyOf": [{ "type": "string" }, { "type": "null" }]
+                },
+                "changed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "title",
+                      "note",
+                      "text",
+                      "file",
+                      "tags",
+                      "categories",
+                      "projects"
+                    ]
+                  }
+                },
+                "restored_from": { "type": "number" }
+              },
+              "required": [
+                "revision",
+                "at",
+                "by",
+                "by_name",
+                "message",
+                "changed"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "has_more": { "type": "boolean" },
+          "next_cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+        },
+        "required": ["revisions", "has_more", "next_cursor"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "A drop's history",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": { "taskSupport": "forbidden" }
+    },
+    {
+      "name": "restore_revision",
+      "title": "Restore a revision",
+      "description": "Bring an earlier revision of a drop back as a new revision; nothing is lost. A note gets that revision's title, body, tags, categories and projects; a text file its contents and title. A secret hidden in history comes back hidden. Returns the drop card, the new revision and restored_from.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The drop's id."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The revision to bring back, from history."
+          },
+          "base_revision": {
+            "description": "The drop's revision you read; a stale one answers conflict. Left out, the current one.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "message": {
+            "description": "Why, like a commit message (up to 200 characters).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["id", "revision"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "drop": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "kind": {
+                "type": "string",
+                "enum": ["link", "image", "file", "note"]
+              },
+              "title": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "app_url": { "type": "string" },
+              "platform": { "type": "string" },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "agent",
+                  "slack",
+                  "manual",
+                  "upload",
+                  "import",
+                  "links",
+                  "extension",
+                  "email",
+                  "telegram",
+                  "kakao",
+                  "whatsapp",
+                  "messenger",
+                  "teams",
+                  "discord"
+                ]
+              },
+              "saved_by": { "type": "string" },
+              "summary": {
+                "anyOf": [{ "type": "string" }, { "type": "null" }]
+              },
+              "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "categories": { "type": "array", "items": { "type": "string" } },
+              "tags": { "type": "array", "items": { "type": "string" } },
+              "projects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" }
+                  },
+                  "required": ["id", "name"],
+                  "additionalProperties": false
+                }
+              },
+              "favorite": { "type": "boolean" },
+              "pinned": { "type": "boolean" },
+              "color": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "status": {
+                "type": "string",
+                "enum": ["new", "ready", "failed"]
+              },
+              "file": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": "string" },
+                      "ext": { "type": "string" },
+                      "size": { "type": "number" },
+                      "mime": { "type": "string" }
+                    },
+                    "required": ["id", "name", "ext", "size", "mime"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "saved_at": { "type": "string" },
+              "updated_at": { "type": "string" },
+              "revision": { "type": "number" },
+              "updated_by": { "type": "string" }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "url",
+              "app_url",
+              "platform",
+              "source",
+              "saved_by",
+              "summary",
+              "note",
+              "categories",
+              "tags",
+              "projects",
+              "favorite",
+              "pinned",
+              "color",
+              "status",
+              "file",
+              "saved_at",
+              "updated_at",
+              "revision",
+              "updated_by"
+            ],
+            "additionalProperties": false
+          },
+          "revision": { "type": "number" },
+          "restored_from": { "type": "number" },
+          "sha256": { "type": "string" }
+        },
+        "required": ["drop", "revision", "restored_from"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Restore a revision",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "execution": { "taskSupport": "forbidden" }
