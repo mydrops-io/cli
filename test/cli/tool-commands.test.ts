@@ -202,6 +202,13 @@ describe("digest, ls --group-by and related relevance", () => {
     assert.match(err.join("\n"), /--period takes day, week or month/);
   });
 
+  it("a group's arguments can carry true and false: each becomes its flag, false ones are left out", async () => {
+    const group = { ...theme("Notes", 2, ["My take on pricing"]), list_drops: { by_me: true, pinned: true, favorite: false, unread: false, category: "notes" } };
+    const { d, out } = signedIn([at("GET", "/drops", () => json(200, { data: [], has_more: false, next_cursor: null, groups: [group], total: 2, truncated: false }))]);
+    assert.equal(await main(["ls", "--group-by", "topic"], d), EXIT.ok);
+    assert.ok(out.includes("  All of them: mydrops ls --by-me --pinned --read --category notes"), out.join("\n"));
+  });
+
   it("ls --group-by sends the grouping and prints the groups", async () => {
     const body = { data: [], has_more: false, next_cursor: null, groups: [theme("Design", 5, ["Linear's sidebar"])], total: 5, truncated: false };
     const { d, out, seen } = signedIn([at("GET", "/drops", () => json(200, body))]);
@@ -254,6 +261,25 @@ describe("profile", () => {
     const { d, out } = signedIn([at("GET", "/profile", () => json(200, body))]);
     assert.equal(await main(["profile"], d), EXIT.ok);
     assert.deepEqual(out, ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents."]);
+  });
+
+  it("lists your skills and instructions after the brief, even with the profile off", async () => {
+    const skills = [
+      { id: "i1", role: "instruction", title: "How I like answers", description: "Short, with sources.", owner_reviewed: true },
+      { id: "s1", role: "skill", title: "Release notes", description: null, owner_reviewed: false },
+    ];
+    const base = { person: { id: "u1", name: "Oscar" }, workspace: { id: "w1", name: "Oscar's library" }, updated_at: null, who: null, projects: [], themes: [], tools: [], languages: [], taste: null, skills };
+    const want = [
+      "Your skills and instructions for AI apps:",
+      "  Instruction: How I like answers (i1): Short, with sources.",
+      "  Skill: Release notes (s1). An AI app changed it since you last reviewed it.",
+    ];
+    const on = signedIn([at("GET", "/profile", () => json(200, { ...base, status: "confirmed", shared: true, brief: "# Oscar" }))]);
+    assert.equal(await main(["profile"], on.d), EXIT.ok);
+    assert.deepEqual(on.out, ["# Oscar", "", ...want]);
+    const off = signedIn([at("GET", "/profile", () => json(200, { ...base, status: "off", shared: false, brief: "" }))]);
+    assert.equal(await main(["profile"], off.d), EXIT.ok);
+    assert.deepEqual(off.out, ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents.", "", ...want]);
   });
 });
 

@@ -876,7 +876,9 @@
                 "list_drops": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
-                  "additionalProperties": { "type": "string" }
+                  "additionalProperties": {
+                    "anyOf": [{ "type": "string" }, { "type": "boolean" }]
+                  }
                 }
               },
               "required": ["key", "label", "count", "drops", "list_drops"],
@@ -1108,7 +1110,9 @@
                 "list_drops": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
-                  "additionalProperties": { "type": "string" }
+                  "additionalProperties": {
+                    "anyOf": [{ "type": "string" }, { "type": "boolean" }]
+                  }
                 }
               },
               "required": ["key", "label", "count", "drops", "list_drops"],
@@ -1318,6 +1322,32 @@
       "outputSchema": {
         "type": "object",
         "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "role": { "type": "string", "enum": ["skill", "instruction"] },
+                "title": {
+                  "anyOf": [{ "type": "string" }, { "type": "null" }]
+                },
+                "description": {
+                  "anyOf": [{ "type": "string" }, { "type": "null" }]
+                },
+                "owner_reviewed": { "type": "boolean" }
+              },
+              "required": [
+                "id",
+                "role",
+                "title",
+                "description",
+                "owner_reviewed"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The person's skills and instructions, instructions first: their own guidance for you, listed even when the profile is off. fetch one by id for its whole text; owner_reviewed false means an AI app changed it and the person hasn't checked yet."
+          },
           "person": {
             "type": "object",
             "properties": {
@@ -1392,6 +1422,7 @@
           }
         },
         "required": [
+          "skills",
           "person",
           "workspace",
           "status",
@@ -2551,7 +2582,7 @@
     {
       "name": "delete_drops",
       "title": "Trash or restore drops",
-      "description": "Move 1 to 100 drops to the Trash, where they can be restored for as long as the workspace's plan keeps them, or bring them back with restore: true. Nothing is deleted for good here. Returns trashed (the ids) or restored (the drop cards). Only when the person asked.",
+      "description": "Move 1 to 100 drops to the Trash, where they can be restored for as long as the workspace's plan keeps them, or bring them back with restore: true. Nothing is deleted for good here. Returns trashed (the ids) or restored (the drop cards); a restored link the library has again goes into that copy (merged) or stays beside it (duplicate_of). Only when the person asked.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2702,6 +2733,25 @@
               ],
               "additionalProperties": false
             }
+          },
+          "merged": {
+            "description": "Restored drops that went into the copy the library already had: from (the restored id) into (the copy, whose card is in restored).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": { "type": "string" },
+                "into": { "type": "string" }
+              },
+              "required": ["from", "into"],
+              "additionalProperties": false
+            }
+          },
+          "duplicate_of": {
+            "description": "Restored drops kept beside another copy of the same link or file (the workspace keeps duplicates): restored id → the other copy's id.",
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "string" }
           }
         },
         "$schema": "http://json-schema.org/draft-07/schema#",

@@ -230,15 +230,55 @@ export function batches<T>(items: T[], size = 100): T[][] {
 }
 
 /** POST /drops/bulk-delete for every batch; what is done stays done if a later batch fails. */
-async function bulkDelete(api: Api, ids: string[], restore: boolean): Promise<{ trashed: string[]; restored: Card[] }> {
-  const trashed: string[] = [];
-  const restored: Card[] = [];
+interface Moved {
+  trashed: string[];
+  restored: Card[];
+  /** Restored drops that went into the copy the library already had. */
+  merged?: { from: string; into: string }[];
+  /** Restored drops kept beside another copy of the same link or file: restored id → that copy. */
+  duplicate_of?: Record<string, string>;
+}
+
+async function bulkDelete(api: Api, ids: string[], restore: boolean): Promise<Moved> {
+  const out: Moved = { trashed: [], restored: [] };
   for (const b of batches(ids)) {
-    const body = await api.post<{ trashed?: string[]; restored?: Card[] }>("/drops/bulk-delete", restore ? { ids: b, restore: true } : { ids: b });
-    trashed.push(...(body?.trashed ?? []));
-    restored.push(...(body?.restored ?? []));
+    const body = await api.post<Partial<Moved>>("/drops/bulk-delete", restore ? { ids: b, restore: true } : { ids: b });
+    out.trashed.push(...(body?.trashed ?? []));
+    out.restored.push(...(body?.restored ?? []));
+    if (body?.merged?.length) (out.merged ??= []).push(...body.merged);
+    if (body?.duplicate_of && Object.keys(body.duplicate_of).length) out.duplicate_of = { ...out.duplicate_of, ...body.duplicate_of };
   }
-  return { trashed, restored };
+  return out;
+}
+
+/** What became of each restored drop that met another copy of itself. */
+function copyLines(m: Moved): string[] {
+  return [
+    ...(m.merged ?? []).map((x) => `  ${one(x.from)} went into ${one(x.into)}, the copy your library already had.`),
+    ...Object.entries(m.duplicate_of ?? {}).map(([from, other]) => `  ${one(from)} is back beside ${one(other)}, another copy of the same link or file.`),
+  ];
+}
+
+interface ProfileSkill {
+  id: string;
+  role?: string;
+  title?: string | null;
+  description?: string | null;
+  owner_reviewed?: boolean;
+}
+
+/** get_profile's skills: the person's own guidance for AI apps, instructions first, as MyDrops lists them. */
+function skillLines(skills: ProfileSkill[]): string[] {
+  if (!skills.length) return [];
+  return [
+    "",
+    "Your skills and instructions for AI apps:",
+    ...skills.map((x) => {
+      const head = `  ${x.role === "instruction" ? "Instruction" : "Skill"}: ${one(x.title ?? "") || "(untitled)"} (${one(x.id)})`;
+      const desc = x.description ? `: ${one(x.description).replace(/[.!?]+$/, "")}` : "";
+      return `${head}${desc}.${x.owner_reviewed === false ? " An AI app changed it since you last reviewed it." : ""}`;
+    }),
+  ];
 }
 
 const notFound = (asked: string[], got: string[]) => {
@@ -258,10 +298,15 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
       return EXIT.ok;
     }
     case "profile": {
-      const body = await api.get<{ brief?: string; status?: string }>("/profile");
-      print(body, () => body.status === "off" ? ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents."] : [
-        ...clean(body.brief ?? "").split("\n"),
-        ...(body.status === "draft" ? ["", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, Agents."] : []),
+      const body = await api.get<{ brief?: string; status?: string; skills?: ProfileSkill[] }>("/profile");
+      print(body, () => [
+        ...(body.status === "off"
+          ? ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents."]
+          : [
+              ...clean(body.brief ?? "").split("\n"),
+              ...(body.status === "draft" ? ["", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, Agents."] : []),
+            ]),
+        ...skillLines(body.skills ?? []),
       ]);
       return EXIT.ok;
     }
@@ -363,8 +408,12 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
       return EXIT.ok;
     }
     case "restore": {
-      const { restored } = await bulkDelete(api, p.ids, true);
-      print({ restored }, () => [`Restored ${restored.length} drop${restored.length === 1 ? "" : "s"}.`, ...restored.flatMap(cardLines), ...notFound(p.ids, restored.map((c) => c.id ?? ""))]);
+      const moved = await bulkDelete(api, p.ids, true);
+      const { restored } = moved;
+      // A drop that went into another copy comes back as that copy's card.
+      const back = [...restored.map((c) => c.id ?? ""), ...(moved.merged ?? []).map((x) => x.from)];
+      const { trashed: _, ...body } = moved;
+      print(body, () => [`Restored ${restored.length} drop${restored.length === 1 ? "" : "s"}.`, ...restored.flatMap(cardLines), ...copyLines(moved), ...notFound(p.ids, back)]);
       return EXIT.ok;
     }
     case "projects": {

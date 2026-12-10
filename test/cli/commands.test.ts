@@ -271,6 +271,37 @@ describe("write commands", () => {
     assert.deepEqual(out.slice(0, 2), ["Restored 1 drop.", "Linear's new sidebar"]);
   });
 
+  it("restore says when a drop went into the copy the library had, and doesn't call it not found", async () => {
+    const body = { restored: [{ ...CARD, id: "d9" }], merged: [{ from: "d1", into: "d9" }] };
+    const { d, out } = signedIn([at("POST", "/drops/bulk-delete", () => json(200, body))]);
+    assert.equal(await main(["restore", "d1"], d), EXIT.ok);
+    assert.equal(out[0], "Restored 1 drop.");
+    assert.ok(out.includes("  d1 went into d9, the copy your library already had."), out.join("\n"));
+    assert.ok(!out.some((l) => l.startsWith("Not found")), out.join("\n"));
+  });
+
+  it("restore says when a drop stays beside another copy of the same link", async () => {
+    const body = { restored: [CARD], duplicate_of: { d1: "d7" } };
+    const { d, out } = signedIn([at("POST", "/drops/bulk-delete", () => json(200, body))]);
+    assert.equal(await main(["restore", "d1"], d), EXIT.ok);
+    assert.ok(out.includes("  d1 is back beside d7, another copy of the same link or file."), out.join("\n"));
+  });
+
+  it("restore --json carries merged and duplicate_of across batches", async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `d${i}`);
+    let n = 0;
+    const { d, out } = signedIn([
+      at("POST", "/drops/bulk-delete", () =>
+        json(200, n++ === 0 ? { restored: [{ ...CARD, id: "d9" }], merged: [{ from: "d0", into: "d9" }] } : { restored: [{ ...CARD, id: "d100" }], duplicate_of: { d100: "d7" } }),
+      ),
+    ]);
+    assert.equal(await main(["restore", ...ids, "--json"], d), EXIT.ok);
+    const got = JSON.parse(out[0]!) as { restored: { id: string }[]; merged?: unknown; duplicate_of?: unknown };
+    assert.deepEqual(got.restored.map((c) => c.id), ["d9", "d100"]);
+    assert.deepEqual(got.merged, [{ from: "d0", into: "d9" }]);
+    assert.deepEqual(got.duplicate_of, { d100: "d7" });
+  });
+
   it("projects list, create, rename and delete", async () => {
     const { d, out, seen } = signedIn([
       at("GET", "/projects", () => json(200, { data: [{ id: "p1", name: "Redesign", count: 4 }] })),

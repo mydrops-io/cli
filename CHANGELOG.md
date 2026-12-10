@@ -2,6 +2,11 @@
 
 Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published by pushing its tag; see [RELEASING.md](RELEASING.md).
 
+## 0.6.1 (10/12/2026)
+
+- `mydrops profile` lists your skills and instructions after the brief, even when the profile is off, and says which ones an AI app changed since you last reviewed them.
+- `mydrops restore` says when a drop went into the copy your library already had, or is back beside another copy of the same link or file, and no longer calls a merged drop not found. `--json` carries `merged` and `duplicate_of`.
+
 ## 0.6.0 (10/12/2026)
 
 - `mydrops profile` prints who you are and what you're working on, the brief MyDrops gives your agents, and says when it is still a draft you can edit in the app, or when you turned it off. `--json` gives the whole profile.
