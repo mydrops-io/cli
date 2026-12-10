@@ -128,6 +128,8 @@ export interface Page {
   next_cursor?: string | null;
   /** With --changed-since: the time to pass next time. */
   changed_until?: string;
+  /** With --group-by: the groups, instead of a page of drops. */
+  groups?: Group[];
 }
 
 export function listLines(body: Page): string[] {
@@ -141,26 +143,72 @@ export function listLines(body: Page): string[] {
 
 /** A list answer that may carry changed_until even with no drops. */
 export function changesLines(body: Page): string[] {
+  if (body.groups) return body.groups.length ? groupLines(body.groups) : ["No drops."];
   const drops = body.data ?? body.drops ?? [];
   if (drops.length || !body.changed_until) return listLines(body);
   return ["Nothing new.", `Next time: mydrops ls --changed-since ${one(body.changed_until)}`];
 }
 
 export interface Related {
-  data?: (Card & { score?: number })[];
-  drops?: (Card & { score?: number })[];
+  data?: (Card & { score?: number; relevance?: number })[];
+  drops?: (Card & { score?: number; relevance?: number })[];
   reason?: string;
+  /** False when no drop is close enough to call related. */
+  relevant?: boolean;
+  hint?: string | null;
 }
 
 /** Drops like one drop, nearest first: each title with its score, then its link and filing. */
 export function relatedLines(id: string, body: Related): string[] {
   const drops = body.data ?? body.drops ?? [];
   if (body.reason === "not_indexed") return [`MyDrops hasn't read this drop yet, so nothing is related to it so far. Find drops by their words instead: mydrops search "<words>"`];
-  if (!drops.length) return [`No drops like ${one(id)}.`];
-  return drops.flatMap((c) => {
-    const [title, ...rest] = cardLines(c);
-    return [typeof c.score === "number" ? `${title}  (${c.score.toFixed(2)})` : title!, ...rest];
-  });
+  const hint = body.relevant === false && body.hint ? [one(body.hint)] : [];
+  if (!drops.length) return hint.length ? hint : [`No drops like ${one(id)}.`];
+  return [
+    ...hint,
+    ...drops.flatMap((c) => {
+      const [title, ...rest] = cardLines(c);
+      const how = typeof c.relevance === "number" ? `relevance ${c.relevance.toFixed(2)}` : typeof c.score === "number" ? c.score.toFixed(2) : "";
+      return [how ? `${title}  (${how})` : title!, ...rest];
+    }),
+  ];
+}
+
+/** A group of drops (digest's themes, ls --group-by's groups). */
+export interface Group {
+  key?: string;
+  label?: string;
+  count?: number;
+  drops?: Card[];
+  list_drops?: Record<string, unknown>;
+}
+
+/** Each group: its label and count, its newest titles, and the ls that lists it all. */
+export function groupLines(groups: Group[]): string[] {
+  return groups.flatMap((g) => [
+    `${one(g.label) || one(g.key) || "(no name)"} (${n(g.count ?? 0)})`,
+    ...(g.drops ?? []).map((c) => `  ${titleOf(c)}`),
+    ...(g.list_drops ? [`  All of them: ${lsCommand(g.list_drops)}`] : []),
+  ]);
+}
+
+export interface Digest {
+  from?: string;
+  to?: string;
+  total?: number;
+  unread?: number;
+  themes?: Group[];
+  truncated?: boolean;
+}
+
+/** An ISO time as the day it falls on, DD/MM/YYYY (UTC). */
+const day = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "?");
+
+export function digestLines(d: Digest): string[] {
+  const total = d.total ?? 0;
+  const head = `${n(total)} drop${total === 1 ? "" : "s"} saved from ${day(d.from)} to ${day(d.to)}, ${n(d.unread ?? 0)} unread.`;
+  if (!d.themes?.length) return [head];
+  return [head, ...groupLines(d.themes), ...(d.truncated ? ["More themes than shown: run mydrops ls with a theme's flags to see them all."] : [])];
 }
 
 export interface Color {
@@ -184,17 +232,22 @@ export interface View {
 const FLAG_OF: Record<string, string> = { saved_after: "after", saved_before: "before" };
 const arg = (v: unknown) => (/^[\w#:.\-+/]+$/.test(String(v)) ? String(v) : `"${String(v).replace(/"/g, '\\"')}"`);
 
-/** A saved view: its name, then the command that opens it. */
-export function viewLines(v: View): string[] {
+/** list_drops arguments as the `mydrops ls` command that asks for them. */
+export function lsCommand(args: Record<string, unknown>): string {
   const flags: string[] = [];
-  for (const [key, value] of Object.entries(v.list_drops ?? {})) {
+  for (const [key, value] of Object.entries(args)) {
     const flag = `--${FLAG_OF[key] ?? key.replace(/_/g, "-")}`;
     if (key === "unread") flags.push(value === false ? "--read" : "--unread");
     else if (value === true) flags.push(flag);
     else if (Array.isArray(value)) for (const x of value) flags.push(flag, arg(x));
     else if (value !== false && value !== null && value !== undefined) flags.push(flag, arg(value));
   }
-  const lines = [one(v.name) || "(unnamed view)", `  mydrops ls${flags.length ? ` ${flags.join(" ")}` : ""}`];
+  return `mydrops ls${flags.length ? ` ${flags.join(" ")}` : ""}`;
+}
+
+/** A saved view: its name, then the command that opens it. */
+export function viewLines(v: View): string[] {
+  const lines = [one(v.name) || "(unnamed view)", `  ${lsCommand(v.list_drops ?? {})}`];
   if (v.search) lines.push(`  and its search: mydrops search ${arg(v.search)}`);
   if (v.exact === false) lines.push("  The view narrows further than ls can ask, so ls shows a few more drops.");
   return lines;

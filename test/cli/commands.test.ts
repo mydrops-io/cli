@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { COMMANDS } from "../../src/args.ts";
 import { main } from "../../src/cli.ts";
 import { batches, mimeOf } from "../../src/commands.ts";
 import { EXIT } from "../../src/deps.ts";
@@ -217,9 +218,9 @@ describe("write commands", () => {
   it("update sends one bulk write with update_drops' fields and names ids it did not find", async () => {
     const { d, out, err, seen } = signedIn([at("POST", "/drops/bulk", () => json(200, { drops: [CARD] }))]);
     assert.equal(await main(["update", "d1", "d9", "--add-tag", "ui", "--archive", "--idempotency-key", "upd-retry-1"], d), EXIT.ok);
-    // Archive is gone: --archive is not sent, and stderr says so.
+    // Archive is gone: --archive is not sent, and stderr says what to use instead.
     assert.deepEqual(JSON.parse(seen[0]!.body!), { ids: ["d1", "d9"], patch: { add_tags: ["ui"] } });
-    assert.match(err.join("\n"), /Archive was removed from MyDrops, so --archive does nothing/);
+    assert.deepEqual(err, ["Fix: Archive no longer exists. Use `mydrops trash` (or delete) instead."]);
     assert.equal(seen[0]!.headers["Idempotency-Key"], "upd-retry-1");
     assert.equal(out[0], "Updated 1 drop.");
     assert.equal(out.at(-1), "Not found in this workspace: d9");
@@ -237,7 +238,7 @@ describe("write commands", () => {
     const { d, err, seen } = signedIn([]);
     assert.equal(await main(["update", "d1", "--archive"], d), EXIT.ok);
     assert.equal(seen.length, 0);
-    assert.match(err.join("\n"), /--archive does nothing/);
+    assert.deepEqual(err, ["Fix: Archive no longer exists. Use `mydrops trash` (or delete) instead."]);
   });
 
   it("trash is one bulk-delete call, and more than 100 ids go in batches", async () => {
@@ -366,5 +367,20 @@ describe("helpers", () => {
     assert.deepEqual(batches([1, 2, 3], 2), [[1, 2], [3]]);
     assert.equal(mimeOf("a.PDF"), "application/pdf");
     assert.equal(mimeOf("a.unknown"), "application/octet-stream");
+  });
+});
+
+describe("the old Archive flags", () => {
+  it("print one Fix line however many are used, and are never sent", async () => {
+    const { d, err, seen } = fakeDeps({ env: { MYDROPS_API_KEY: GOOD_KEY }, routes: [(x) => (x.method === "GET" && x.path === "/drops" ? json(200, { data: [], has_more: false, next_cursor: null }) : undefined)] });
+    assert.equal(await main(["ls", "--archived"], d), EXIT.ok);
+    assert.equal(new URL(seen[0]!.url).searchParams.get("archived"), null);
+    assert.deepEqual(err, ["Fix: Archive no longer exists. Use `mydrops trash` (or delete) instead."]);
+    const two = fakeDeps({ env: { MYDROPS_API_KEY: GOOD_KEY }, routes: [] });
+    assert.equal(await main(["categories", "update", "recipes", "--auto-archive", "--no-auto-archive"], two.d), EXIT.usage);
+  });
+
+  it("are not in any command's help", () => {
+    for (const c of COMMANDS) for (const [flag] of c.help) assert.doesNotMatch(flag, /archiv/i, c.name);
   });
 });

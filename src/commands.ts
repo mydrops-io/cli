@@ -12,8 +12,8 @@ import type { Filing, Parsed } from "./args.ts";
 import type { Credentials } from "./config.ts";
 import type { Deps } from "./deps.ts";
 import { EXIT } from "./deps.ts";
-import { cardLines, categoryLines, changesLines, colorLine, dropLines, libraryLines, meLines, one, projectLine, relatedLines, searchLines, titleOf, viewLines } from "./format.ts";
-import type { Card, Category, Color, Drop, Library, Me, Page, Project, Related, SearchBody, View } from "./format.ts";
+import { cardLines, categoryLines, changesLines, colorLine, digestLines, dropLines, libraryLines, meLines, one, projectLine, relatedLines, searchLines, titleOf, viewLines } from "./format.ts";
+import type { Card, Category, Color, Digest, Drop, Library, Me, Page, Project, Related, SearchBody, View } from "./format.ts";
 import { credentialsLine } from "./signin.ts";
 
 /** A failure the person can act on, printed as it is (exit 1). */
@@ -264,6 +264,11 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
     case "get": {
       const body = await api.get<Drop>(`/drops/${seg(p.id)}`, p.from !== undefined ? { from: p.from } : {});
       print(body, () => dropLines(body));
+      return EXIT.ok;
+    }
+    case "digest": {
+      const body = await api.get<Digest>("/digest", p.query);
+      print(body, () => digestLines(body));
       return EXIT.ok;
     }
     case "related": {

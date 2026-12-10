@@ -2,6 +2,12 @@
 
 Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published by pushing its tag; see [RELEASING.md](RELEASING.md).
 
+## 0.4.0 (10/12/2026)
+
+- `mydrops digest [--period day|week|month]` shows what you saved, grouped into themes, each with a count, its newest titles and the `mydrops ls` that lists it all. `ls --group-by topic|category|tag|day|domain` (with `--per-group`) groups any list the same way. `related` shows each drop's relevance, and says when nothing is close enough.
+- The old Archive flags (`--archived`, `--archive`, `--unarchive`, `--auto-archive`, `--no-auto-archive`) are still taken, so scripts keep working, but are in no help and never sent; using any prints one line: "Fix: Archive no longer exists. Use `mydrops trash` (or delete) instead."
+- `ls --url <link>` finds the drop that holds a link (tracking parameters don't matter), so you can check before saving. `save --if-exists return|update|new` says what to do with a link the library has. `--text` up to 100,000 characters is a note; longer is a Markdown file.
+
 ## 0.3.0 (10/12/2026)
 
 - One command for every MyDrops tool, the same as the MCP server's: `mydrops related <id>` (drops like one drop), `mydrops colors` and `colors create <name> --hex <#rrggbb>`, and `mydrops views` (each saved view with the `ls` flags that open it). `ls` takes `--unread`, `--read` and `--changed-since <time>` (it ends with the time to pass next time); `search` takes `--unread` and `--read`; `--after` and `--before` take a time as well as a day. A test holds the commands to the MCP server's tool list.

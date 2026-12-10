@@ -152,3 +152,70 @@ describe("an unknown option", () => {
     assert.match(err.join("\n"), /^Unknown option --wibble for ls\. See mydrops ls --help\./);
   });
 });
+
+describe("ls --url and save --if-exists", () => {
+  it("ls --url asks for the drop that holds a link", async () => {
+    const { d, seen } = signedIn([at("GET", "/drops", () => json(200, { data: [CARD], has_more: false, next_cursor: null }))]);
+    assert.equal(await main(["ls", "--url", "https://example.test/post?utm_source=x"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { url: "https://example.test/post?utm_source=x" });
+  });
+
+  it("save --if-exists sends what to do with a link the library has, and refuses another word", async () => {
+    const { d, seen } = signedIn([at("POST", "/drops", () => json(200, { drop: CARD, created: false, filed: {} }))]);
+    assert.equal(await main(["save", "https://example.test/post", "--if-exists", "new", "--note", "Second look"], d), EXIT.ok);
+    assert.equal((JSON.parse(seen[0]!.body!) as { if_exists?: string }).if_exists, "new");
+    const bad = signedIn();
+    assert.equal(await main(["save", "https://example.test/post", "--if-exists", "replace"], bad.d), EXIT.usage);
+    assert.match(bad.err.join("\n"), /--if-exists takes return, update or new/);
+  });
+});
+
+describe("digest, ls --group-by and related relevance", () => {
+  const theme = (label: string, count: number, titles: string[]) => ({
+    key: `category:${label.toLowerCase()}`,
+    label,
+    count,
+    drops: titles.map((title, i) => ({ ...CARD, id: `${label}${i}`, title })),
+    list_drops: { category: label.toLowerCase(), saved_after: "2026-12-03" },
+  });
+
+  it("digest prints each theme with its count, its newest titles and the ls that lists it all", async () => {
+    const body = { from: "2026-12-03T00:00:00.000Z", to: "2026-12-10T00:00:00.000Z", total: 7, unread: 3, themes: [theme("Design", 5, ["Linear's sidebar", "Arc's tabs"]), theme("Pricing", 2, ["Stripe's table"])], truncated: false };
+    const { d, out, seen } = signedIn([at("GET", "/digest", () => json(200, body))]);
+    assert.equal(await main(["digest", "--period", "week", "--per-group", "2"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { period: "week", per_group: "2" });
+    assert.deepEqual(out, [
+      "7 drops saved from 03/12/2026 to 10/12/2026, 3 unread.",
+      "Design (5)",
+      "  Linear's sidebar",
+      "  Arc's tabs",
+      "  All of them: mydrops ls --category design --after 2026-12-03",
+      "Pricing (2)",
+      "  Stripe's table",
+      "  All of them: mydrops ls --category pricing --after 2026-12-03",
+    ]);
+  });
+
+  it("digest refuses a period it doesn't know", async () => {
+    const { d, err } = signedIn();
+    assert.equal(await main(["digest", "--period", "year"], d), EXIT.usage);
+    assert.match(err.join("\n"), /--period takes day, week or month/);
+  });
+
+  it("ls --group-by sends the grouping and prints the groups", async () => {
+    const body = { data: [], has_more: false, next_cursor: null, groups: [theme("Design", 5, ["Linear's sidebar"])], total: 5, truncated: false };
+    const { d, out, seen } = signedIn([at("GET", "/drops", () => json(200, body))]);
+    assert.equal(await main(["ls", "--group-by", "topic", "--per-group", "1"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { group_by: "topic", per_group: "1" });
+    assert.deepEqual(out.slice(0, 3), ["Design (5)", "  Linear's sidebar", "  All of them: mydrops ls --category design --after 2026-12-03"]);
+  });
+
+  it("related shows each drop's relevance, and the hint when nothing is close", async () => {
+    const near = signedIn([at("GET", "/drops/d1/related", () => json(200, { data: [{ ...CARD, id: "d2", title: "A near one", score: 0.82, relevance: 0.71 }], has_more: false, next_cursor: null, relevant: true, hint: null }))]);
+    assert.equal(await main(["related", "d1"], near.d), EXIT.ok);
+    assert.equal(near.out[0], "A near one  (relevance 0.71)");
+    const far = signedIn([at("GET", "/drops/d1/related", () => json(200, { data: [], has_more: false, next_cursor: null, relevant: false, hint: "No drop is close enough to this one to call related. Search by its words instead." }))]);
+    assert.equal(await main(["related", "d1"], far.d), EXIT.ok);
+    assert.equal(far.out[0], "No drop is close enough to this one to call related. Search by its words instead.");
+  });
+});

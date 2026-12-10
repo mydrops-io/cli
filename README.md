@@ -49,7 +49,8 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 | `search <query>` | find drops by what is in them | `mydrops search "onboarding screens" --category design` |
 | `ls` | list drops, newest first, a page at a time | `mydrops ls --project 9a1e --limit 50` |
 | `get <id>` | read one drop in full | `mydrops get 4f0c2a --from 3` |
-| `related <id>` | drops like this one, by meaning, nearest first | `mydrops related 4f0c2a --limit 5` |
+| `related <id>` | drops like this one, by meaning, nearest first, each with its relevance | `mydrops related 4f0c2a --limit 5` |
+| `digest` | what you saved in a day, a week or a month, grouped into themes | `mydrops digest --period month` |
 | `save [<url>]` | save a link, `--text`, `--text-file` or `--file` | `mydrops save https://example.com/post --project Research --tag pricing` |
 | `update <id...>` | rename, note, recategorize, tag, move, favorite, pin, color | `mydrops update 4f0c2a --add-tag ui --color red` |
 | `trash <id...>` | move drops to the Trash, restorable for as long as your plan keeps them | `mydrops trash 4f0c2a 9b1d3e` |

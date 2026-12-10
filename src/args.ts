@@ -1,5 +1,5 @@
 // The command line, as fixed in the public contract:
-//   mydrops init | login | logout | whoami | library | search | ls | get | related | save | update |
+//   mydrops init | login | logout | whoami | library | search | ls | digest | get | related | save | update |
 //           trash | restore | projects | categories | colors | views
 // Every command takes --json (the API's JSON on stdout, nothing else) and --help.
 import { parseArgs } from "node:util";
@@ -84,15 +84,31 @@ export const COMMANDS: CommandSpec[] = [
     usage: "mydrops ls [--category --project --tag --kind --color --source --platform --favorite --after --before --unread --changed-since --sort --limit --cursor]",
     summary: "list drops, newest first, a page at a time; --changed-since lists what is new since your last look",
     examples: ["mydrops ls --category design --limit 20", "mydrops ls --unread --json", "mydrops ls --changed-since 2026-12-01T09:00:00Z --json"],
-    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, platform: S, favorite: B, archived: B, after: S, before: S, unread: B, read: B, "changed-since": S, sort: S, limit: S, cursor: S },
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, platform: S, favorite: B, archived: B, after: S, before: S, unread: B, read: B, "changed-since": S, url: S, "group-by": S, "per-group": S, sort: S, limit: S, cursor: S },
     help: [
       ...FILTERS,
       ["--platform <name>", "only drops from this site, for example x or youtube"],
       ["--favorite", "only favorites"],
       ["--changed-since <time>", "only drops saved or changed after this day or time; each answer ends with the time to pass next"],
+      ["--url <link>", "the drop that holds this link, if the library has it (tracking parameters don't matter)"],
+      ["--group-by <how>", "group the drops: topic, category, tag, day or domain, each with a count and its newest"],
+      ["--per-group <n>", "with --group-by: how many drops to show per group, 1 to 10"],
       ["--sort <order>", "saved_desc (default), saved_asc or updated_desc"],
       ["--limit <n>", "how many drops, 1 to 50 (default 20)"],
       ["--cursor <cursor>", "the next page, from the last answer"],
+    ],
+  },
+  {
+    name: "digest",
+    usage: "mydrops digest [--period day|week|month] [--after <date> --before <date>] [--per-group <n>]",
+    summary: "what you saved in a day, a week or a month, grouped into themes",
+    examples: ["mydrops digest", "mydrops digest --period month --per-group 3", "mydrops digest --after 2026-12-01 --before 2026-12-08"],
+    options: { ...json, period: S, after: S, before: S, "per-group": S },
+    help: [
+      ["--period <p>", "day, week (default) or month (30 days), up to now"],
+      ["--after <date>", "or your own range: from this day, YYYY-MM-DD"],
+      ["--before <date>", "up to this day, not including it"],
+      ["--per-group <n>", "how many newest drops to show per theme, 1 to 10 (default 5)"],
     ],
   },
   {
@@ -121,9 +137,9 @@ export const COMMANDS: CommandSpec[] = [
       "mydrops save --text-file notes.md --category research --tag pricing --tag q1",
       "mydrops save --file deck.pdf --project Redesign",
     ],
-    options: { ...json, text: S, "text-file": S, file: S, title: S, note: S, category: S, project: S, tag: M, "idempotency-key": S },
+    options: { ...json, text: S, "text-file": S, file: S, title: S, note: S, category: S, project: S, tag: M, "idempotency-key": S, "if-exists": S },
     help: [
-      ["--text <text>", "save text: up to 4,000 characters is a note, longer is a Markdown file"],
+      ["--text <text>", "save text: up to 100,000 characters is a note, longer is a Markdown file"],
       ["--text-file <path>", "save the text of this file"],
       ["--file <path>", "upload this file"],
       ["--title <title>", "the drop's title"],
@@ -132,6 +148,7 @@ export const COMMANDS: CommandSpec[] = [
       ["--project <name>", "a project by id or name; a new name creates it"],
       ["--tag <tag>", "a tag, repeatable"],
       ["--idempotency-key <key>", "8 to 255 characters; the same key again within 24 hours answers the first save, so a retry cannot save twice"],
+      ["--if-exists <what>", "for a link the library has: return (default) that drop, update its title and note, or new: a new note holding it"],
     ],
   },
   {
@@ -213,15 +230,19 @@ export interface Filing {
   category?: string;
   project?: string;
   tags?: string[];
+  /** For a link the library has: return (default), update or new. */
+  if_exists?: "return" | "update" | "new";
 }
 
 /**
- * Archive was removed from MyDrops (07/12/2026). Its flags are still taken for one release, so no
- * script breaks, but they do nothing: they are not sent, and `main` says so once on stderr.
+ * Archive was removed from MyDrops (07/12/2026). Its flags are still taken, as the API still takes
+ * its retired inputs, so no script breaks. They are in no help, they are never sent, and `main`
+ * prints ARCHIVE_FIX once on stderr, whichever were used.
  */
 export const ARCHIVE_FLAGS = ["archived", "archive", "unarchive", "auto-archive", "no-auto-archive"] as const;
 
-export const archiveGone = (flag: string) => `Archive was removed from MyDrops, so ${flag} does nothing.`;
+/** What an old Archive flag prints, once, whichever were used: the next step instead of Archive. */
+export const ARCHIVE_FIX = "Fix: Archive no longer exists. Use `mydrops trash` (or delete) instead.";
 
 function ignoredOf(values: Record<string, unknown>): { ignored?: string[] } {
   const used = ARCHIVE_FLAGS.filter((f) => values[f] === true).map((f) => `--${f}`);
@@ -239,6 +260,8 @@ export type Parsed =
   | { cmd: "search"; json: boolean; query: Query; ignored?: string[] }
   | { cmd: "ls"; json: boolean; query: Query; ignored?: string[] }
   | { cmd: "get"; json: boolean; id: string; from?: number }
+  | { cmd: "digest"; json: boolean; query: Query }
+
   | { cmd: "related"; json: boolean; id: string; limit?: number }
   | { cmd: "colors"; json: boolean; action: "list" | "create"; name?: string; hex?: string }
   | { cmd: "views"; json: boolean }
@@ -304,6 +327,15 @@ function when(name: string, v: unknown): string | undefined {
   throw new UsageError(`--${name} takes a day as YYYY-MM-DD, or a time as 2026-12-01T09:00:00Z.`);
 }
 
+/** --group-by and --per-group, as list_drops takes them. */
+function groupBy(values: Record<string, unknown>): { group_by?: string; per_group?: number } {
+  const by = str(values["group-by"])?.trim().toLowerCase();
+  const per = whole("per-group", values["per-group"], 1);
+  if (by !== undefined && !["topic", "category", "tag", "day", "domain"].includes(by)) throw new UsageError(`--group-by takes topic, category, tag, day or domain (got "${by}").`);
+  if (per !== undefined && by === undefined) throw new UsageError("--per-group goes with --group-by.");
+  return { ...(by ? { group_by: by } : {}), ...(per !== undefined ? { per_group: per } : {}) };
+}
+
 /** --unread or --read, as the API's unread filter. */
 function unreadOf(values: Record<string, unknown>): { unread?: boolean } {
   const unread = both(values, "unread", "read");
@@ -346,6 +378,15 @@ function idemKey(v: unknown): { idempotencyKey?: string } {
 }
 
 const isUrl = (s: string) => /^https?:\/\/\S+$/i.test(s);
+
+const IF_EXISTS = ["return", "update", "new"] as const;
+
+function ifExists(v: unknown): { if_exists?: (typeof IF_EXISTS)[number] } {
+  if (v === undefined) return {};
+  const s = String(v).trim().toLowerCase();
+  if (!(IF_EXISTS as readonly string[]).includes(s)) throw new UsageError(`--if-exists takes return, update or new (got "${String(v)}").`);
+  return { if_exists: s as (typeof IF_EXISTS)[number] };
+}
 
 export function parseCli(argv: string[]): Parsed {
   const [first, ...rest] = argv;
@@ -433,6 +474,8 @@ export function parseCli(argv: string[]): Parsed {
           sort: str(values.sort),
           limit: whole("limit", values.limit, 1),
           cursor: str(values.cursor),
+          ...(str(values.url) ? { url: str(values.url) } : {}),
+          ...groupBy(values),
           ...unreadOf(values),
           ...(values["changed-since"] !== undefined ? { changed_since: when("changed-since", values["changed-since"]) } : {}),
         },
@@ -442,6 +485,22 @@ export function parseCli(argv: string[]): Parsed {
       if (positionals.length !== 1) throw new UsageError(`get takes one drop id. Usage: ${spec.usage}`);
       const from = whole("from", values.from, 0);
       return { cmd: "get", json: asJson, id: positionals[0]!, ...(from !== undefined ? { from } : {}) };
+    }
+    case "digest": {
+      none();
+      const period = str(values.period)?.trim().toLowerCase();
+      if (period !== undefined && !["day", "week", "month"].includes(period)) throw new UsageError(`--period takes day, week or month (got "${period}").`);
+      const perGroup = whole("per-group", values["per-group"], 1);
+      return {
+        cmd: "digest",
+        json: asJson,
+        query: {
+          ...(period ? { period } : {}),
+          ...(values.after !== undefined ? { saved_after: when("after", values.after) } : {}),
+          ...(values.before !== undefined ? { saved_before: when("before", values.before) } : {}),
+          ...(perGroup !== undefined ? { per_group: perGroup } : {}),
+        },
+      };
     }
     case "related": {
       if (positionals.length !== 1) throw new UsageError(`related takes one drop id. Usage: ${spec.usage}`);
@@ -483,6 +542,7 @@ export function parseCli(argv: string[]): Parsed {
         ...(str(values.category) ? { category: str(values.category) } : {}),
         ...(str(values.project) ? { project: str(values.project) } : {}),
         ...(tags.length ? { tags } : {}),
+        ...ifExists(values["if-exists"]),
       };
       return { cmd: "save", json: asJson, ...(url ? { url } : {}), ...(text !== undefined ? { text } : {}), ...(textFile ? { textFile } : {}), ...(file ? { file } : {}), filing, ...idemKey(values["idempotency-key"]) };
     }

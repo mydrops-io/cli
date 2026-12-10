@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 import { ApiError, apiBase, siteOf } from "./api.ts";
-import { COMMANDS, UsageError, archiveGone, parseCli } from "./args.ts";
+import { ARCHIVE_FIX, COMMANDS, UsageError, parseCli } from "./args.ts";
 import type { CommandSpec } from "./args.ts";
 import { startLoopback } from "./auth.ts";
 import { CliError, runApiCommand } from "./commands.ts";
@@ -109,8 +109,8 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     const p = parseCli(argv);
     json = "json" in p && p.json === true;
-    // Archive was removed: its flags are taken and do nothing, said once each.
-    for (const flag of ("ignored" in p ? p.ignored : undefined) ?? []) deps.err(archiveGone(flag));
+    // Archive was removed: its flags are taken, never sent, and one Fix line says what to use.
+    if ((("ignored" in p ? p.ignored : undefined) ?? []).length) deps.err(ARCHIVE_FIX);
     switch (p.cmd) {
       case "help":
         for (const l of p.topic ? commandHelpLines(p.topic) : helpLines()) deps.out(l);
