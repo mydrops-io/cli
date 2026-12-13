@@ -2,6 +2,10 @@
 
 Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published by pushing its tag; see [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+- `context` and `profile` print a draft profile's brief as MyDrops sends it, so its "a draft, not confirmed yet" line shows once. 0.7.0 added a second line of its own.
+
 ## 0.7.0 (13/12/2026)
 
 - `mydrops context "<task>"`: everything to start a task in one call: your profile, your skills and instructions, and the drops that fit the task, each saying why (you wrote it, a favorite, pinned, matches the task).

@@ -286,10 +286,13 @@ function skillLines(skills: ProfileSkill[]): string[] {
   ];
 }
 
-/** What the profile says first: the brief, that it's a draft, or that it's off. */
+/**
+ * What the profile says first: the brief as MyDrops sends it, or that it's off. A draft's brief
+ * already says it's a draft and where to edit it, so nothing is added here.
+ */
 function briefLines(profile: { brief?: string; status?: string }): string[] {
   if (profile.status === "off") return ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, AI apps."];
-  return [...clean(profile.brief ?? "").split("\n"), ...(profile.status === "draft" ? ["", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, AI apps."] : [])];
+  return clean(profile.brief ?? "").split("\n");
 }
 
 interface ContextDrop {

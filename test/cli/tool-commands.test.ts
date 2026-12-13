@@ -12,6 +12,9 @@ import type { Route } from "./fake.ts";
 const signedIn = (routes: Route[] = []) => fakeDeps({ env: { MYDROPS_API_KEY: GOOD_KEY }, routes });
 const at = (method: string, p: string, res: () => Response): Route => (s) => (s.method === method && s.path === p ? res() : undefined);
 const query = (url: string) => Object.fromEntries(new URL(url).searchParams);
+// The line MyDrops itself puts at the top of a draft brief: that it's a draft, and where to edit it.
+const DRAFT_NOTE = "_A draft from Oscar's projects, categories and tags in MyDrops; Oscar hasn't confirmed it yet. Treat it as a hint. Oscar can edit it in MyDrops, Settings › AI apps._";
+const once = (out: string[], re: RegExp) => assert.equal(out.filter((l) => re.test(l)).length, 1, out.join("\n"));
 
 describe("related", () => {
   it("asks for the drop's nearest drops and prints them nearest first, each with its score", async () => {
@@ -245,12 +248,14 @@ describe("digest, ls --group-by and related relevance", () => {
 });
 
 describe("profile", () => {
-  it("prints the brief, and --json the whole profile", async () => {
-    const body = { person: { id: "u1", name: "Oscar" }, workspace: { id: "w1", name: "Oscar's library" }, status: "draft", updated_at: null, brief: "# Oscar\n\nWorking on the redesign.", who: null, projects: [], themes: [], tools: [], languages: ["en"], taste: null };
+  it("prints the brief as MyDrops sends it, a draft's note and where to edit it once, and --json the whole profile", async () => {
+    const body = { person: { id: "u1", name: "Oscar" }, workspace: { id: "w1", name: "Oscar's library" }, status: "draft", updated_at: null, brief: `# About Oscar\n\n${DRAFT_NOTE}\n\nWorking on the redesign.`, who: null, projects: [], themes: [], tools: [], languages: ["en"], taste: null };
     const { d, out, seen } = signedIn([at("GET", "/profile", () => json(200, body))]);
     assert.equal(await main(["profile"], d), EXIT.ok);
     assert.equal(seen[0]!.path, "/profile");
-    assert.deepEqual(out, ["# Oscar", "", "Working on the redesign.", "", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, AI apps."]);
+    assert.deepEqual(out, ["# About Oscar", "", DRAFT_NOTE, "", "Working on the redesign."]);
+    once(out, /draft/i);
+    once(out, /Settings/);
     const j = signedIn([at("GET", "/profile", () => json(200, body))]);
     assert.equal(await main(["profile", "--json"], j.d), EXIT.ok);
     assert.deepEqual(JSON.parse(j.out[0]!), body);
@@ -449,6 +454,14 @@ describe("context", () => {
     assert.equal(out[0], "Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, AI apps.");
     assert.ok(out.includes("  Instruction: How I like answers (i1): Short, with sources."), out.join("\n"));
     assert.equal(out.at(-1), 'No drop fits "taxes".');
+  });
+
+  it("prints a draft profile's brief as MyDrops sends it, with its draft note and where to edit it once", async () => {
+    const { d, out } = signedIn([at("GET", "/context", () => json(200, body({ profile: { status: "draft", brief: `# About Oscar\n\n${DRAFT_NOTE}` } })))]);
+    assert.equal(await main(["context", "redesign"], d), EXIT.ok);
+    assert.deepEqual(out.slice(0, 5), ["# About Oscar", "", DRAFT_NOTE, "", "Your skills and instructions for AI apps:"]);
+    once(out, /draft/i);
+    once(out, /Settings/);
   });
 });
 
