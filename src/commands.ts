@@ -12,7 +12,8 @@ import type { Filing, Parsed } from "./args.ts";
 import type { Credentials } from "./config.ts";
 import type { Deps } from "./deps.ts";
 import { EXIT } from "./deps.ts";
-import { cardLines, categoryLines, clean, changesLines, colorLine, digestLines, dropLines, libraryLines, meLines, one, projectLine, relatedLines, searchLines, titleOf, viewLines } from "./format.ts";
+import { askLines, cardLines, categoryLines, clean, changesLines, colorLine, digestLines, dropLines, libraryLines, meLines, one, plural, projectLine, relatedLines, resurfaceLines, searchLines, stillLine, titleOf, viewLines } from "./format.ts";
+import type { AskBody, Resurface } from "./format.ts";
 import type { Card, Category, Color, Digest, Drop, Library, Me, Page, Project, Related, SearchBody, View } from "./format.ts";
 import { credentialsLine } from "./signin.ts";
 import { skillExport } from "./skill-export.ts";
@@ -31,6 +32,8 @@ type ApiCommand = Exclude<Parsed, { cmd: "help" | "version" | "init" | "login" |
 interface Saved {
   drop?: Card;
   created?: boolean;
+  /** The drops this link's read brought in (links inside it); [] for an agent's new save. */
+  connected?: Card[];
   /** With --replaces: the drop this save became a new revision of, and that revision. */
   replaced?: string;
   revision?: number;
@@ -90,6 +93,8 @@ function savedLines(r: Saved & Card, o: { update?: boolean } = {}): string[] {
     const at = new Date(r.read_expected_by).toISOString().slice(11, 16);
     lines.push(`  Still reading: run mydrops get ${one(card.id)} after ${at} UTC`);
   } else if (card.status === "new") lines.push("  MyDrops is still reading it and finishes filing it in the background.");
+  const connected = r.connected ?? [];
+  if (connected.length) lines.push(`  It brought in ${plural(connected.length, "connected drop")}:`, ...connected.map((c) => `    ${titleOf(c)}${c.id ? ` (${one(c.id)})` : ""}`));
   return lines;
 }
 
@@ -281,6 +286,53 @@ function skillLines(skills: ProfileSkill[]): string[] {
   ];
 }
 
+/** What the profile says first: the brief, that it's a draft, or that it's off. */
+function briefLines(profile: { brief?: string; status?: string }): string[] {
+  if (profile.status === "off") return ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, AI apps."];
+  return [...clean(profile.brief ?? "").split("\n"), ...(profile.status === "draft" ? ["", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, AI apps."] : [])];
+}
+
+interface ContextDrop {
+  id?: string;
+  title?: string | null;
+  url?: string | null;
+  snippet?: string | null;
+  status?: string;
+  why?: string[];
+}
+
+interface ContextBody {
+  task?: string;
+  profile?: { status?: string; brief?: string };
+  skills?: ProfileSkill[];
+  drops?: ContextDrop[];
+  hint?: string | null;
+  truncated?: boolean;
+  left_out?: number;
+}
+
+/** get_context's why codes, as a person reads them. */
+const WHY: Record<string, string> = { by_me: "you wrote it", favorite: "a favorite", pinned: "pinned", match: "matches the task" };
+
+/** The brief, the skills and instructions, then the drops for the task with why each is there. */
+function contextLines(task: string, c: ContextBody): string[] {
+  const drops = c.drops ?? [];
+  const lines = [...briefLines(c.profile ?? {}), ...skillLines(c.skills ?? []), ""];
+  if (!drops.length) return [...lines, ...(c.hint ? [one(c.hint)] : []), `No drop fits "${one(task)}".`];
+  lines.push(`Drops for "${one(task)}":`);
+  for (const d of drops) {
+    const why = (d.why ?? []).map((w) => WHY[w] ?? one(w)).filter(Boolean);
+    lines.push(`${one(d.title) || "(untitled)"}${why.length ? `  (${why.join(", ")})` : ""}`);
+    if (d.url) lines.push(`  ${one(d.url)}`);
+    const snip = one(d.snippet);
+    if (snip) lines.push(`  ${snip.length > 160 ? `${snip.slice(0, 159)}…` : snip}`);
+    lines.push(...stillLine(d));
+  }
+  if (c.hint) lines.push(one(c.hint));
+  if (c.truncated && c.left_out) lines.push(`${c.left_out} more left out to keep it short: mydrops search "${one(task)}" finds them.`);
+  return lines;
+}
+
 const notFound = (asked: string[], got: string[]) => {
   const missing = asked.filter((id) => !got.includes(id));
   return missing.length ? [`Not found in this workspace: ${missing.join(", ")}`] : [];
@@ -299,15 +351,22 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
     }
     case "profile": {
       const body = await api.get<{ brief?: string; status?: string; skills?: ProfileSkill[] }>("/profile");
-      print(body, () => [
-        ...(body.status === "off"
-          ? ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents."]
-          : [
-              ...clean(body.brief ?? "").split("\n"),
-              ...(body.status === "draft" ? ["", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, Agents."] : []),
-            ]),
-        ...skillLines(body.skills ?? []),
-      ]);
+      print(body, () => [...briefLines(body), ...skillLines(body.skills ?? [])]);
+      return EXIT.ok;
+    }
+    case "context": {
+      const body = await api.get<ContextBody>("/context", { task: p.task, ...(p.limit !== undefined ? { limit: p.limit } : {}) });
+      print(body, () => contextLines(p.task, body));
+      return EXIT.ok;
+    }
+    case "ask": {
+      const body = await api.get<AskBody>("/ask", p.query);
+      print(body, () => askLines(String(p.query.q), body));
+      return EXIT.ok;
+    }
+    case "resurface": {
+      const body = await api.get<Resurface>("/resurface");
+      print(body, () => resurfaceLines(body));
       return EXIT.ok;
     }
     case "library": {
@@ -330,6 +389,7 @@ export async function runApiCommand(p: ApiCommand, api: Api, creds: Credentials,
         ...(p.from !== undefined ? { from: p.from } : {}),
         ...(p.revision !== undefined ? { revision: p.revision } : {}),
         ...(p.raw ? { raw: true } : {}),
+        ...(p.markRead ? { mark_read: true } : {}),
       });
       print(body, () => dropLines(body));
       return EXIT.ok;

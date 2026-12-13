@@ -47,7 +47,7 @@ export function notSignedInLines(deps: Pick<Deps, "env">): string[] {
   return [
     "You are not signed in to MyDrops.",
     "Run: npx -y mydrops@latest login (it opens your browser), or mydrops login --key to paste an API key.",
-    `Or set ${ENV_KEY} to a key from MyDrops, Settings, Agents (${keysPage(deps)}).`,
+    `Or set ${ENV_KEY} to a key from MyDrops, Settings, AI apps (${keysPage(deps)}).`,
   ];
 }
 
@@ -55,7 +55,7 @@ export function notSignedInLines(deps: Pick<Deps, "env">): string[] {
 export function noWayLines(deps: Pick<Deps, "env">): string[] {
   return [
     "There is no terminal or browser here to sign in with. Set up MyDrops one of three ways:",
-    `  1. Set ${ENV_KEY}=mdk_your_key_here, with a key from MyDrops, Settings, Agents (${keysPage(deps)}).`,
+    `  1. Set ${ENV_KEY}=mdk_your_key_here, with a key from MyDrops, Settings, AI apps (${keysPage(deps)}).`,
     "  2. Pipe a key in: npx -y mydrops@latest login --key < key.txt",
     "  3. Run npx -y mydrops@latest init in your own terminal on this computer, where it can open a browser.",
   ];
@@ -65,7 +65,7 @@ export function noWayLines(deps: Pick<Deps, "env">): string[] {
 export async function keySignIn(deps: Deps): Promise<boolean> {
   let key: string;
   if (deps.interactive) {
-    deps.out(`Make a key in MyDrops, Settings, Agents: ${keysPage(deps)}`);
+    deps.out(`Make a key in MyDrops, Settings, AI apps: ${keysPage(deps)}`);
     key = (await deps.ask("Paste your MyDrops API key: ", { hidden: true })).trim();
     if (!key) {
       deps.err("No key given, so nothing was saved.");
@@ -84,7 +84,7 @@ export async function keySignIn(deps: Deps): Promise<boolean> {
   }
   const me = await meWith({ kind: "key", apiKey: key, source: "pasted" }, deps, { persist: false });
   if (!me) {
-    deps.err(`MyDrops refused that key. Check it in Settings, Agents (${keysPage(deps)}) and try again.`);
+    deps.err(`MyDrops refused that key. Check it in Settings, AI apps (${keysPage(deps)}) and try again.`);
     return false;
   }
   saveConfig(deps.home, { ...NO_CREDENTIALS, apiKey: key });

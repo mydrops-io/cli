@@ -1,5 +1,6 @@
 // The command line, as fixed in the public contract:
-//   mydrops init | login | logout | whoami | library | search | ls | digest | get | related | save | update |
+//   mydrops init | login | logout | whoami | profile | context | library | search | ask | ls | digest | resurface |
+//           get | related | save | update |
 //           trash | restore | projects | categories | colors | views | pull | push | log | diff
 // Every command takes --json (the API's JSON on stdout, nothing else) and --help.
 import { parseArgs } from "node:util";
@@ -36,7 +37,7 @@ const FILTERS: [string, string][] = [
   ["--category <slug>", "only drops in this category"],
   ["--project <id>", "only drops in this project"],
   ["--tag <tag>", "only drops with this tag"],
-  ["--kind <kind>", "link, note, image or file"],
+  ["--kind <kind>", "link, note (text files too: Markdown, txt), image or file"],
   ["--after <date>", "saved on or after this day, YYYY-MM-DD (or a time, 2026-12-01T09:00:00Z)"],
   ["--before <date>", "saved before this day, YYYY-MM-DD (or a time)"],
   ["--unread, --read", "only drops you haven't opened yet, or only ones you have"],
@@ -45,6 +46,7 @@ const FILTERS: [string, string][] = [
   ["--by-me", "only what you wrote yourself: notes and documents you saved with no link"],
   ["--color <name>", "only drops with this row color, repeatable (any of them): a preset such as red or blue, or your own by name"],
   ["--source <name>", "only drops that came from here, repeatable (any of them): agent, manual, upload, import, links, extension, or a channel such as kakao or email"],
+  ["--read-status <s>", "only drops MyDrops read this way: pending (still reading), full, partial, paywalled, redirected, parked or failed"],
 ];
 
 export const COMMANDS: CommandSpec[] = [
@@ -74,30 +76,52 @@ export const COMMANDS: CommandSpec[] = [
   { name: "logout", usage: "mydrops logout", summary: "sign out and remove the saved credentials", examples: ["mydrops logout"], options: {}, help: [] },
   { name: "whoami", usage: "mydrops whoami", summary: "who and which workspace the CLI acts for", examples: ["mydrops whoami", "mydrops whoami --json"], options: { ...json }, help: [] },
   { name: "profile", usage: "mydrops profile", summary: "who you are and what you're working on, as MyDrops tells your agents", examples: ["mydrops profile", "mydrops profile --json"], options: { ...json }, help: [] },
+  {
+    name: "context",
+    usage: "mydrops context <task> [--limit <n>]",
+    summary: "everything to start a task: your profile, your skills and instructions, and the drops that fit it, with why",
+    examples: ['mydrops context "draft the Q1 pricing page"', 'mydrops context "plan the offsite" --limit 3 --json'],
+    options: { ...json, limit: S },
+    help: [["--limit <n>", "how many drops, 1 to 20 (default 8)"]],
+  },
   { name: "library", usage: "mydrops library", summary: "the workspace's categories, projects, top tags and totals", examples: ["mydrops library --json"], options: { ...json }, help: [] },
   {
     name: "search",
-    usage: "mydrops search <query> [--category --project --tag --kind --color --source --after --before --unread --favorite --pinned --by-me --limit]",
+    usage: "mydrops search <query> [--category --project --tag --kind --color --source --after --before --unread --favorite --pinned --by-me --read-status --visual --limit]",
     summary: "find drops by what is in them: titles, text, notes, words in pictures, pages of files",
     examples: ['mydrops search "onboarding screens"', 'mydrops search pricing --category research --after 2026-11-01 --json'],
-    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, after: S, before: S, unread: B, read: B, favorite: B, pinned: B, "by-me": B, archived: B, limit: S },
-    help: [...FILTERS, ["--limit <n>", "how many results, 1 to 25 (default 10)"]],
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, after: S, before: S, unread: B, read: B, favorite: B, pinned: B, "by-me": B, "read-status": S, visual: B, archived: B, limit: S },
+    help: [...FILTERS, ["--visual", "only what pictures show, in words: a link's preview picture, a saved image or screenshot"], ["--limit <n>", "how many results, 1 to 25 (default 10)"]],
+  },
+  {
+    name: "ask",
+    usage: "mydrops ask <question> [--category --project --tag --kind --after --before --favorite --pinned --by-me --visual --limit --max-chars]",
+    summary: "the passages of your library that answer a question, best first, each with its link; you or your AI write the answer",
+    examples: ['mydrops ask "What did we decide about pricing?"', 'mydrops ask "How did Linear rebuild its sidebar?" --limit 3 --json'],
+    options: { ...json, category: S, project: S, tag: S, kind: S, after: S, before: S, favorite: B, pinned: B, "by-me": B, visual: B, limit: S, "max-chars": S },
+    help: [
+      ...FILTERS.filter(([f]) => !/^--(unread|color|source|read-status)/.test(f)),
+      ["--visual", "only what pictures show, in words: a link's preview picture, a saved image or screenshot"],
+      ["--limit <n>", "how many passages, 1 to 20 (default 8)"],
+      ["--max-chars <n>", "how much text in all, 1,000 to 40,000 characters (default 12,000)"],
+    ],
   },
   {
     name: "ls",
-    usage: "mydrops ls [--category --project --tag --kind --color --source --platform --favorite --pinned --by-me --after --before --unread --changed-since --role --sort --limit --cursor]",
+    usage: "mydrops ls [--category --project --tag --kind --color --source --platform --favorite --pinned --by-me --read-status --batch --after --before --unread --changed-since --role --sort --limit --cursor]",
     summary: "list drops, newest first, a page at a time; --changed-since lists what is new since your last look",
     examples: ["mydrops ls --category design --limit 20", "mydrops ls --unread --json", "mydrops ls --changed-since 2026-12-01T09:00:00Z --json"],
-    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, platform: S, favorite: B, pinned: B, "by-me": B, archived: B, after: S, before: S, unread: B, read: B, "changed-since": S, url: S, "group-by": S, "per-group": S, role: S, sort: S, limit: S, cursor: S },
+    options: { ...json, category: S, project: S, tag: S, kind: S, color: M, source: M, platform: S, favorite: B, pinned: B, "by-me": B, "read-status": S, batch: S, archived: B, after: S, before: S, unread: B, read: B, "changed-since": S, url: S, "group-by": S, "per-group": S, role: S, sort: S, limit: S, cursor: S },
     help: [
       ...FILTERS,
       ["--platform <name>", "only drops from this site, for example x or youtube"],
-      ["--changed-since <time>", "only drops saved or changed after this day or time; each answer ends with the time to pass next"],
+      ["--batch <id>", "only the drops saved together with it (a card's batch id), in the order they came"],
+      ["--changed-since <time>", "only drops saved or whose content changed after this day or time (MyDrops reading a page again doesn't count); each answer ends with the time to pass next"],
       ["--url <link>", "the drop that holds this link, if the library has it (tracking parameters don't matter)"],
       ["--group-by <how>", "group the drops: topic, category, tag, day or domain, each with a count and its newest"],
       ["--per-group <n>", "with --group-by: how many drops to show per group, 1 to 10"],
       ["--role <role>", "only the person's guidance for AI apps: skill, instruction or any"],
-      ["--sort <order>", "saved_desc (default), saved_asc or updated_desc"],
+      ["--sort <order>", "saved_desc (default; saved_asc with --batch), saved_asc or updated_desc"],
       ["--limit <n>", "how many drops, 1 to 50 (default 20)"],
       ["--cursor <cursor>", "the next page, from the last answer"],
     ],
@@ -116,15 +140,24 @@ export const COMMANDS: CommandSpec[] = [
     ],
   },
   {
+    name: "resurface",
+    usage: "mydrops resurface",
+    summary: "old saves worth bringing back today, each with why: never opened, a year ago this week, or like something you just saved",
+    examples: ["mydrops resurface", "mydrops resurface --json"],
+    options: { ...json },
+    help: [],
+  },
+  {
     name: "get",
-    usage: "mydrops get <id> [--from <n>] [--revision <n>] [--raw]",
+    usage: "mydrops get <id> [--from <n>] [--revision <n>] [--raw] [--mark-read]",
     summary: "read one drop in full: its text, properties and where it came from",
     examples: ["mydrops get 4f0c2a", "mydrops get 4f0c2a --from 3", "mydrops get 4f0c2a --revision 2 --raw"],
-    options: { ...json, from: S, revision: S, raw: B },
+    options: { ...json, from: S, revision: S, raw: B, "mark-read": B },
     help: [
       ["--from <n>", "read on in a long file: the next_from the last answer gave, unchanged"],
       ["--revision <n>", "the drop as it was at this revision (mydrops log lists them)"],
       ["--raw", "the exact text you can edit and push back, with secrets shown as [hidden: … #n]"],
+      ["--mark-read", "mark it read too (reading it here leaves it unread otherwise)"],
     ],
   },
   {
@@ -164,8 +197,8 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "update",
-    usage: "mydrops update <id...> [--title --note --category ... --add-tag ... --remove-tag ... --add-to-project --remove-from-project --favorite/--no-favorite --pin/--unpin --color/--clear-color]",
-    summary: "rename, note, recategorize, tag, move, favorite, pin or color drops",
+    usage: "mydrops update <id...> [--title --note --category ... --add-tag ... --remove-tag ... --add-to-project --remove-from-project --favorite/--no-favorite --pin/--unpin --read/--unread --color/--clear-color]",
+    summary: "rename, note, recategorize, tag, move, favorite, pin, mark read or color drops",
     examples: ["mydrops update 4f0c2a --title \"Linear's sidebar\" --add-tag sidebar", "mydrops update 4f0c2a 9b1d3e --add-to-project 9a1e --pin"],
     options: {
       ...json,
@@ -182,6 +215,8 @@ export const COMMANDS: CommandSpec[] = [
       unarchive: B,
       pin: B,
       unpin: B,
+      read: B,
+      unread: B,
       color: S,
       "clear-color": B,
       "idempotency-key": S,
@@ -196,6 +231,7 @@ export const COMMANDS: CommandSpec[] = [
       ["--remove-from-project <id>", "take out of a project"],
       ["--favorite, --no-favorite", "favorite or not"],
       ["--pin, --unpin", "pin or unpin"],
+      ["--read, --unread", "mark read, or unread again"],
       ["--color <name>", "a row color: a preset such as red or blue, or your own by name"],
       ["--clear-color", "take the row color off"],
       ["--idempotency-key <key>", "8 to 255 characters, so a retry cannot apply the change twice"],
@@ -339,11 +375,14 @@ export type Parsed =
   | { cmd: "login"; key: boolean }
   | { cmd: "logout" }
   | { cmd: "whoami"; json: boolean }
+  | { cmd: "resurface"; json: boolean }
+  | { cmd: "ask"; json: boolean; query: Query }
+  | { cmd: "context"; json: boolean; task: string; limit?: number }
   | { cmd: "profile"; json: boolean }
   | { cmd: "library"; json: boolean }
   | { cmd: "search"; json: boolean; query: Query; ignored?: string[] }
   | { cmd: "ls"; json: boolean; query: Query; ignored?: string[] }
-  | { cmd: "get"; json: boolean; id: string; from?: number; revision?: number; raw?: boolean }
+  | { cmd: "get"; json: boolean; id: string; from?: number; revision?: number; raw?: boolean; markRead?: boolean }
   | { cmd: "digest"; json: boolean; query: Query }
   | { cmd: "revision-restore"; json: boolean; id: string; revision: number; message?: string }
   | { cmd: "pull"; json: boolean; id: string; file?: string; merge: boolean; force: boolean }
@@ -448,6 +487,15 @@ function marksOf(values: Record<string, unknown>): { favorite?: true; pinned?: t
   };
 }
 
+const READ_STATUSES = ["pending", "full", "partial", "paywalled", "redirected", "parked", "failed"];
+
+function readStatusOf(values: Record<string, unknown>): { read_status?: string } {
+  const s = typeof values["read-status"] === "string" ? values["read-status"].trim().toLowerCase() : undefined;
+  if (s === undefined) return {};
+  if (!READ_STATUSES.includes(s)) throw new UsageError(`--read-status takes ${READ_STATUSES.join(", ")} (got "${s}").`);
+  return { read_status: s };
+}
+
 function whole(name: string, v: unknown, min: number): number | undefined {
   if (v === undefined) return undefined;
   const s = String(v);
@@ -538,6 +586,7 @@ export function parseCli(argv: string[]): Parsed {
     case "whoami":
     case "profile":
     case "library":
+    case "resurface":
       none();
       return { cmd: spec.name, json: asJson };
     case "search": {
@@ -559,9 +608,39 @@ export function parseCli(argv: string[]): Parsed {
           limit: whole("limit", values.limit, 1),
           ...unreadOf(values),
           ...marksOf(values),
+          ...readStatusOf(values),
+          ...(values.visual === true ? { where: "visual" } : {}),
         },
         ...ignoredOf(values),
       };
+    }
+    case "ask": {
+      const question = positionals.join(" ").trim();
+      if (!question) throw new UsageError(`ask needs a question. Usage: ${spec.usage}`);
+      const maxChars = whole("max-chars", values["max-chars"], 1000);
+      return {
+        cmd: "ask",
+        json: asJson,
+        query: {
+          q: question,
+          category: str(values.category),
+          project: str(values.project),
+          tag: str(values.tag),
+          kind: str(values.kind),
+          saved_after: when("after", values.after),
+          saved_before: when("before", values.before),
+          limit: whole("limit", values.limit, 1),
+          ...(maxChars !== undefined ? { max_chars: maxChars } : {}),
+          ...marksOf(values),
+          ...(values.visual === true ? { where: "visual" } : {}),
+        },
+      };
+    }
+    case "context": {
+      const task = positionals.join(" ").trim();
+      if (!task) throw new UsageError(`context needs the task, in your words. Usage: ${spec.usage}`);
+      const limit = whole("limit", values.limit, 1);
+      return { cmd: "context", json: asJson, task, ...(limit !== undefined ? { limit } : {}) };
     }
     case "ls":
       none();
@@ -586,6 +665,8 @@ export function parseCli(argv: string[]): Parsed {
           ...roleOf(values),
           ...unreadOf(values),
           ...marksOf(values),
+          ...readStatusOf(values),
+          ...(str(values.batch) ? { batch_id: str(values.batch) } : {}),
           ...(values["changed-since"] !== undefined ? { changed_since: when("changed-since", values["changed-since"]) } : {}),
         },
         ...ignoredOf(values),
@@ -601,6 +682,7 @@ export function parseCli(argv: string[]): Parsed {
         ...(from !== undefined ? { from } : {}),
         ...(revision !== undefined ? { revision } : {}),
         ...(values.raw === true ? { raw: true } : {}),
+        ...(values["mark-read"] === true ? { markRead: true } : {}),
       };
     }
     case "digest": {
@@ -689,6 +771,8 @@ export function parseCli(argv: string[]): Parsed {
       const pinned = both(values, "pin", "unpin");
       if (favorite !== undefined) patch.favorite = favorite;
       if (pinned !== undefined) patch.pinned = pinned;
+      const read = both(values, "read", "unread");
+      if (read !== undefined) patch.unread = !read;
       const color = str(values.color);
       if (color !== undefined && values["clear-color"] === true) throw new UsageError("Use --color or --clear-color, not both.");
       if (color !== undefined) patch.color = color;

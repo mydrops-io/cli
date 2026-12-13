@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 
 import { configPath, readConfig, saveConfig } from "../../src/config.ts";
 import { EXIT } from "../../src/deps.ts";
-import { runInit } from "../../src/init.ts";
+import { WHY_SIGN_IN, runInit } from "../../src/init.ts";
 import type { InitOptions } from "../../src/init.ts";
 import { GOOD_KEY, fakeDeps, fakeRunner, json, temp } from "./fake.ts";
 
@@ -200,6 +200,11 @@ describe("init: the MCP server", () => {
     assert.deepEqual(r.calls.map((c) => [c.cmd, ...c.args].join(" ")), ["claude mcp add --scope user --transport http mydrops https://mydrops.io/mcp"]);
     const text = out.join("\n");
     assert.match(text, /Added the MyDrops MCP server to Claude Code\. Next: run claude mcp login mydrops/);
+    // Why a key user signs in again, once, and the key is in no agent's file or command line.
+    assert.equal(out.filter((l) => l === WHY_SIGN_IN.key).length, 1, text);
+    assert.ok(WHY_SIGN_IN.key.includes("plain text"));
+    assert.ok(!r.calls.some((c) => c.args.join(" ").includes(GOOD_KEY)));
+    assert.ok(!readFileSync(path.join(d.home, ".cursor", "mcp.json"), "utf8").includes(GOOD_KEY));
     assert.match(text, /Codex: the codex command is not on your PATH\. Add MyDrops later with: codex mcp add mydrops --url https:\/\/mydrops\.io\/mcp/);
     assert.match(text, /Added the MyDrops MCP server to Cursor/);
     assert.deepEqual(JSON.parse(readFileSync(path.join(d.home, ".cursor", "mcp.json"), "utf8")), { mcpServers: { mydrops: { url: "https://mydrops.io/mcp" } } });

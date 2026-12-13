@@ -24,6 +24,21 @@ describe("read commands", () => {
     assert.match(text, /Categories: design \(12\)/);
     assert.match(text, /Projects: Redesign \(4, id p1\)/);
     assert.match(text, /Top tags: sidebar \(3\)/);
+    // Who you are is whoami's and init's line, not every command's.
+    assert.doesNotMatch(text, /Signed in as/);
+  });
+
+  it("counts one of anything in the singular", async () => {
+    const lib = { categories: [{ slug: "design", name: "Design", count: 1 }], projects: [], tags: [], totals: { drops: 1, unread: 1, favorite: 1, pinned: 1, colored: 1, by_me: 1 } };
+    const { d, out } = signedIn([at("GET", "/library", () => json(200, lib))]);
+    assert.equal(await main(["library"], d), EXIT.ok);
+    assert.ok(out.includes("1 drop, 1 unread, 1 favorite, 1 pinned, 1 with a color, 1 you wrote yourself."), out.join("\n"));
+    const one = { id: "d1", kind: "file", title: "a", metadata: { kind: "file", read_status: "partial", chars_read: 1 }, file: { name: "a.txt", size: 1 }, text: "x" };
+    const got = signedIn([at("GET", "/drops/d1", () => json(200, one))]);
+    assert.equal(await main(["get", "d1"], got.d), EXIT.ok);
+    const text = got.out.join("\n");
+    assert.match(text, /a\.txt, 1 byte\b/);
+    assert.doesNotMatch(text, /1 (bytes|characters)/);
   });
 
   it("search sends the query and prints title, link, category and project", async () => {
@@ -361,7 +376,7 @@ describe("errors", () => {
   it("a refused MYDROPS_API_KEY says to make a new key or unset it, not to log in", async () => {
     const { d, err } = signedIn([at("GET", "/library", () => json(401, { error: { code: "unauthorized", message: "Invalid API key" } }))]);
     assert.equal(await main(["library"], d), EXIT.error);
-    assert.ok(err.includes("Fix: The key in MYDROPS_API_KEY was refused. Make a new key in MyDrops > Settings > Agents, or unset MYDROPS_API_KEY to use your saved sign-in."), err.join("\n"));
+    assert.ok(err.includes("Fix: The key in MYDROPS_API_KEY was refused. Make a new key in MyDrops > Settings > AI apps, or unset MYDROPS_API_KEY to use your saved sign-in."), err.join("\n"));
     assert.ok(!err.some((l) => /mydrops login/.test(l)));
   });
 

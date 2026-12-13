@@ -68,7 +68,7 @@ const fixText = (fix: unknown): string | null => {
  */
 const CLI_FIX: Record<string, string> = {
   unauthorized: "Run mydrops login to sign in again.",
-  insufficient_scope: "This key or sign-in can only read. Run mydrops login, or make a key with read and write in MyDrops > Settings > Agents.",
+  insufficient_scope: "This key or sign-in can only read. Run mydrops login, or make a key with read and write in MyDrops > Settings > AI apps.",
   account_suspended: "MyDrops suspended this account, so its keys and sign-ins stopped working. Contact mydrops@ridio.io if you think this is a mistake.",
   not_found: 'Find the id with mydrops search "<words>" or mydrops ls (mydrops library lists projects and categories), then run the command again with it.',
   conflict: "Read it again with mydrops get <id> (or mydrops library for names), then run the command again.",
@@ -94,10 +94,10 @@ export function errorLines(e: ApiError, site: string, o: { envKey?: boolean } = 
   // MYDROPS_API_KEY always comes first, so signing in again would not help.
   const fix =
     e.code === "unauthorized" && o.envKey
-      ? `The key in ${ENV_KEY} was refused. Make a new key in MyDrops > Settings > Agents, or unset ${ENV_KEY} to use your saved sign-in.`
+      ? `The key in ${ENV_KEY} was refused. Make a new key in MyDrops > Settings > AI apps, or unset ${ENV_KEY} to use your saved sign-in.`
       : (CLI_FIX[e.code] ?? fixText(e.fix) ?? "Run the same command once more. If it fails again, run mydrops <command> --help.");
   lines.push(`Fix: ${fix}`);
-  if (e.retryAfter) lines.push(`Try again in ${e.retryAfter} seconds.`);
+  if (e.retryAfter) lines.push(`Try again in ${e.retryAfter} second${Number(e.retryAfter) === 1 ? "" : "s"}.`);
   if (e.requestId) lines.push(`Request id: ${e.requestId}`);
   return lines;
 }

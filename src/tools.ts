@@ -37,12 +37,32 @@ const FILTERS = {
 const FROM_THE_FILE = { flag: "--file" } as const;
 
 export const TOOL_COMMANDS: Readonly<Record<string, ToolCommand>> = {
-  search: { command: "search", inputs: { query: { arg: "<query>" }, ...FILTERS, limit: { flag: "--limit" } } },
-  fetch: { command: "get", inputs: { id: { arg: "<id>" }, from: { flag: "--from" }, revision: { flag: "--revision" }, raw: { flag: "--raw" } } },
+  search: { command: "search", inputs: { query: { arg: "<query>" }, ...FILTERS, read_status: { flag: "--read-status" }, where: { flag: "--visual" }, limit: { flag: "--limit" } } },
+  ask: {
+    command: "ask",
+    inputs: {
+      question: { arg: "<question>" },
+      category: FILTERS.category,
+      project: FILTERS.project,
+      tag: FILTERS.tag,
+      kind: FILTERS.kind,
+      saved_after: FILTERS.saved_after,
+      saved_before: FILTERS.saved_before,
+      favorite: FILTERS.favorite,
+      pinned: FILTERS.pinned,
+      by_me: FILTERS.by_me,
+      where: { flag: "--visual" },
+      limit: { flag: "--limit" },
+      max_chars: { flag: "--max-chars" },
+    },
+  },
+  fetch: { command: "get", inputs: { id: { arg: "<id>" }, from: { flag: "--from" }, revision: { flag: "--revision" }, raw: { flag: "--raw" }, mark_read: { flag: "--mark-read" } } },
   list_drops: {
     command: "ls",
     inputs: {
       ...FILTERS,
+      read_status: { flag: "--read-status" },
+      batch_id: { flag: "--batch" },
       platform: { flag: "--platform" },
       changed_since: { flag: "--changed-since" },
       url: { flag: "--url" },
@@ -59,6 +79,7 @@ export const TOOL_COMMANDS: Readonly<Record<string, ToolCommand>> = {
     inputs: { period: { flag: "--period" }, saved_after: { flag: "--after" }, saved_before: { flag: "--before" }, per_group: { flag: "--per-group" } },
   },
   related: { command: "related", inputs: { id: { arg: "<id>" }, limit: { flag: "--limit" } } },
+  get_context: { command: "context", inputs: { task: { arg: "<task>" }, limit: { flag: "--limit" } } },
   get_profile: { command: "profile", inputs: {} },
   get_library: { command: "library", inputs: {} },
   save: {
@@ -95,6 +116,7 @@ export const TOOL_COMMANDS: Readonly<Record<string, ToolCommand>> = {
       remove_from_project: { flag: "--remove-from-project" },
       favorite: { flag: "--favorite --no-favorite" },
       pinned: { flag: "--pin --unpin" },
+      unread: { flag: "--read --unread" },
       color: { flag: "--color --clear-color" },
     },
   },

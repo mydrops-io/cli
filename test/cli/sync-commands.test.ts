@@ -182,7 +182,7 @@ describe("push", () => {
     writeFileSync(t.file("skill.md"), "# Skill\n\nStep zero.\nStep one.\nStep two.\n");
     assert.equal(await main(["push", "skill.md", "-m", "mine"], t.d), EXIT.error);
     const said = t.err.join("\n");
-    assert.match(said, /Skill changed since you pulled it: revision 2, by agent:claude/);
+    assert.match(said, /Skill changed since you pulled it: revision 2, by claude\./);
     assert.match(said, /\+Step four\./);
     assert.match(said, /Fix: mydrops pull d1 skill\.md --merge, then mydrops push skill\.md -m "mine"/);
     assert.equal(t.record().files["skill.md"]!.revision, 1);
@@ -241,7 +241,18 @@ describe("log, diff, get --revision, restore --revision, save --replaces", () =>
   it("log lists revisions newest first: who, when, the message and what changed", async () => {
     const t = setup("note", ["a\n", "b\n"]);
     assert.equal(await main(["log", "d1"], t.d), EXIT.ok);
-    assert.deepEqual(t.out, ["r2  2026-12-02 09:00  Claude (agent:claude)  change 1  [text]", "r1  2026-12-01 09:00  Oscar  [text, title]"]);
+    assert.deepEqual(t.out, ["r2  2026-12-02 09:00  Claude  change 1  [text]", "r1  2026-12-01 09:00  Oscar  [text, title]"]);
+  });
+
+  it("log names a key once with the app it came from, and calls a first revision with no fields created", async () => {
+    const revisions = [
+      { revision: 3, at: "2026-12-03T09:00:00.000Z", by: "agent:Laptop (mcp-stdio)", by_name: "Laptop (mcp-stdio)", message: null, changed: ["text"] },
+      { revision: 2, at: "2026-12-02T09:00:00.000Z", by: "agent:New-user run (cli)", by_name: "New-user run (cli)", message: "fix", changed: ["text"] },
+      { revision: 1, at: "2026-12-01T09:00:00.000Z", by: "person", by_name: "Oscar", message: null, changed: [] },
+    ];
+    const t = fakeDeps({ env: { MYDROPS_API_KEY: GOOD_KEY }, routes: [(s) => (s.method === "GET" && s.path === "/drops/d1/revisions" ? json(200, { data: revisions, has_more: false, next_cursor: null }) : undefined)] });
+    assert.equal(await main(["log", "d1"], t.d), EXIT.ok);
+    assert.deepEqual(t.out, ["r3  2026-12-03 09:00  Laptop (mydrops-mcp)  [text]", "r2  2026-12-02 09:00  New-user run (CLI)  fix  [text]", "r1  2026-12-01 09:00  Oscar  created"]);
   });
 
   it("log takes a pulled file as well as an id", async () => {

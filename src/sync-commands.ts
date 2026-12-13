@@ -12,7 +12,7 @@ import { UsageError } from "./args.ts";
 import { CliError } from "./commands.ts";
 import type { Deps } from "./deps.ts";
 import { EXIT } from "./deps.ts";
-import { one } from "./format.ts";
+import { one, writerOf } from "./format.ts";
 import { hasConflictMarks, merge3, newMasks, pulledOf, readState, recordPull, sha256Text, unifiedDiff } from "./sync.ts";
 
 type SyncCommand = Extract<Parsed, { cmd: "pull" | "push" | "log" | "diff" | "revision-restore" }>;
@@ -173,7 +173,7 @@ async function push(p: Extract<SyncCommand, { cmd: "push" }>, api: Api, deps: De
 /** A push refused because the drop moved on: what changed since the pull, and the merge to run. */
 async function explainConflict(api: Api, deps: Deps, id: string, base: number, name: string, message: string | undefined, e: ApiError): Promise<void> {
   const [then, now] = await Promise.all([fetchRaw(api, id, base), fetchRaw(api, id)]);
-  deps.err(`mydrops: ${titleOf(now, id)} changed since you pulled it: revision ${now.revision}, by ${now.updated_by ?? "someone"}. Your push was not saved.`);
+  deps.err(`mydrops: ${titleOf(now, id)} changed since you pulled it: revision ${now.revision}, by ${writerOf(now.updated_by) || "someone"}. Your push was not saved.`);
   for (const line of unifiedDiff(then.text, now.text, `revision ${base}`, `revision ${now.revision}`)) deps.err(line);
   deps.err(`Fix: mydrops pull ${id} ${name} --merge, then ${pushHint(name, message)}`);
   if (e.requestId) deps.err(`Request id: ${e.requestId}`);
@@ -199,8 +199,9 @@ async function log(p: Extract<SyncCommand, { cmd: "log" }>, api: Api, deps: Deps
   });
   print(body, () => {
     const lines = (body.data ?? []).map((r) => {
-      const who = r.by === "person" ? one(r.by_name) || "you" : r.by_name ? `${one(r.by_name)} (${one(r.by)})` : one(r.by);
-      return [`r${r.revision}`, when(r.at), who, ...(r.message ? [one(r.message)] : []), `[${r.changed.join(", ")}]`, ...(r.restored_from ? [`(restores r${r.restored_from})`] : [])].join("  ");
+      const who = r.by === "person" ? one(r.by_name) || "you" : writerOf(r.by, r.by_name) || "an AI app";
+      const what = r.changed.length ? [`[${r.changed.join(", ")}]`] : r.revision === 1 ? ["created"] : [];
+      return [`r${r.revision}`, when(r.at), who, ...(r.message ? [one(r.message)] : []), ...what, ...(r.restored_from ? [`(restores r${r.restored_from})`] : [])].join("  ");
     });
     if (body.has_more && body.next_cursor) lines.push(`More: mydrops log ${p.target} --cursor ${one(body.next_cursor)}`);
     return lines;

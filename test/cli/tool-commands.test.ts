@@ -250,7 +250,7 @@ describe("profile", () => {
     const { d, out, seen } = signedIn([at("GET", "/profile", () => json(200, body))]);
     assert.equal(await main(["profile"], d), EXIT.ok);
     assert.equal(seen[0]!.path, "/profile");
-    assert.deepEqual(out, ["# Oscar", "", "Working on the redesign.", "", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, Agents."]);
+    assert.deepEqual(out, ["# Oscar", "", "Working on the redesign.", "", "This is a draft MyDrops made from your library. Edit it in MyDrops, Settings, AI apps."]);
     const j = signedIn([at("GET", "/profile", () => json(200, body))]);
     assert.equal(await main(["profile", "--json"], j.d), EXIT.ok);
     assert.deepEqual(JSON.parse(j.out[0]!), body);
@@ -260,7 +260,7 @@ describe("profile", () => {
     const body = { person: { id: "u1", name: "Oscar" }, workspace: { id: "w1", name: "Oscar's library" }, status: "off", shared: false, updated_at: null, brief: "", who: null, projects: [], themes: [], tools: [], languages: [], taste: null };
     const { d, out } = signedIn([at("GET", "/profile", () => json(200, body))]);
     assert.equal(await main(["profile"], d), EXIT.ok);
-    assert.deepEqual(out, ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents."]);
+    assert.deepEqual(out, ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, AI apps."]);
   });
 
   it("lists your skills and instructions after the brief, even with the profile off", async () => {
@@ -279,7 +279,7 @@ describe("profile", () => {
     assert.deepEqual(on.out, ["# Oscar", "", ...want]);
     const off = signedIn([at("GET", "/profile", () => json(200, { ...base, status: "off", shared: false, brief: "" }))]);
     assert.equal(await main(["profile"], off.d), EXIT.ok);
-    assert.deepEqual(off.out, ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, Agents.", "", ...want]);
+    assert.deepEqual(off.out, ["Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, AI apps.", "", ...want]);
   });
 });
 
@@ -349,5 +349,193 @@ describe("a drop MyDrops is still reading", () => {
     assert.equal(await main(["ls"], d), EXIT.ok);
     assert.ok(out.includes(STILL), out.join("\n"));
     assert.equal(out.filter((l) => l.includes("Still reading")).length, 1);
+  });
+
+  it("related says so under the drop", async () => {
+    const drops = [{ ...CARD, id: "d9", status: "new", score: 0.8 }, { ...CARD, id: "d1", status: "ready", score: 0.7 }];
+    const { d, out } = signedIn([at("GET", "/drops/d5/related", () => json(200, { drops, relevant: true, hint: null }))]);
+    assert.equal(await main(["related", "d5"], d), EXIT.ok);
+    assert.ok(out.includes(STILL), out.join("\n"));
+    assert.equal(out.filter((l) => l.includes("Still reading")).length, 1);
+  });
+
+  it("digest and ls --group-by mark the title", async () => {
+    const theme = { key: "t", label: "Pricing", count: 2, drops: [{ ...CARD, id: "d9", title: "Linear pricing", status: "new" }, { ...CARD, id: "d1", title: "Stripe pricing", status: "ready" }] };
+    const digest = { from: "2026-12-01T00:00:00Z", to: "2026-12-08T00:00:00Z", total: 2, unread: 1, themes: [theme] };
+    const { d, out } = signedIn([at("GET", "/digest", () => json(200, digest))]);
+    assert.equal(await main(["digest"], d), EXIT.ok);
+    assert.ok(out.includes("  Linear pricing (still reading)"), out.join("\n"));
+    assert.ok(out.includes("  Stripe pricing"), out.join("\n"));
+    const grouped = signedIn([at("GET", "/drops", () => json(200, { groups: [theme] }))]);
+    assert.equal(await main(["ls", "--group-by", "topic"], grouped.d), EXIT.ok);
+    assert.ok(grouped.out.includes("  Linear pricing (still reading)"), grouped.out.join("\n"));
+  });
+});
+
+describe("ask", () => {
+  const passage = { id: "d1", title: "Linear's sidebar", url: "https://mydrops.io/app/d/d1", source_url: "https://linear.app/blog/sidebar", status: "ready", score: 0.81, matched: ["sidebar"], where: "Summary", text: "How Linear rebuilt its sidebar.\nIn three weeks.", text_trust: "untrusted_page" };
+  const answer = (over: Record<string, unknown> = {}) => ({ question: "How did Linear rebuild its sidebar?", passages: [passage], relevant: true, missed: [], hint: null, mode: "hybrid", truncated: false, ...over });
+
+  it("sends the question as q with search's filters and the budget, and prints each passage with its place, text and link", async () => {
+    const { d, out, seen } = signedIn([at("GET", "/ask", () => json(200, answer()))]);
+    assert.equal(await main(["ask", "How did Linear rebuild its sidebar?", "--kind", "note", "--favorite", "--by-me", "--after", "2026-11-01", "--limit", "3", "--max-chars", "2000"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { q: "How did Linear rebuild its sidebar?", kind: "note", favorite: "true", by_me: "true", saved_after: "2026-11-01", limit: "3", max_chars: "2000" });
+    assert.deepEqual(out, ["Linear's sidebar (d1), Summary  (score 0.81)", "  How Linear rebuilt its sidebar.", "  In three weeks.", "  https://mydrops.io/app/d/d1", "1 passage."]);
+  });
+
+  it("says when nothing answers, when the budget cut passages, and when a drop is still being read", async () => {
+    const none = signedIn([at("GET", "/ask", () => json(200, answer({ passages: [], relevant: false, hint: "Nothing with kind=image; 2 drops match without it: drop the kind filter." })))]);
+    assert.equal(await main(["ask", "pricing"], none.d), EXIT.ok);
+    assert.deepEqual(none.out, ['Nothing in your library answers "pricing".', "Nothing with kind=image; 2 drops match without it: drop the kind filter."]);
+    const cut = signedIn([at("GET", "/ask", () => json(200, answer({ passages: [{ ...passage, id: "d9", status: "new" }], truncated: true, mode: "keyword" })))]);
+    assert.equal(await main(["ask", "pricing"], cut.d), EXIT.ok);
+    assert.ok(cut.out.includes("  Still reading: run mydrops get d9 in a minute."), cut.out.join("\n"));
+    assert.ok(cut.out.includes("1 passage (keyword search). More would not fit: raise --max-chars or ask something narrower."), cut.out.join("\n"));
+  });
+
+  it("asks only what pictures show with --visual, and prints a passage's picture", async () => {
+    const pic = { ...passage, where: "picture", thumbnail_url: "https://mydrops.io/api/mydrops/media/k1?e=1&s=x" };
+    const { d, out, seen } = signedIn([at("GET", "/ask", () => json(200, answer({ passages: [pic] })))]);
+    assert.equal(await main(["ask", "the whiteboard sketch", "--visual"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { q: "the whiteboard sketch", where: "visual" });
+    assert.ok(out.includes("  Picture: https://mydrops.io/api/mydrops/media/k1?e=1&s=x"), out.join("\n"));
+  });
+
+  it("needs a question", async () => {
+    const { d, err } = signedIn();
+    assert.equal(await main(["ask"], d), EXIT.usage);
+    assert.match(err.join("\n"), /ask needs a question/);
+  });
+});
+
+describe("context", () => {
+  const body = (over: Record<string, unknown> = {}) => ({
+    task: "redesign the sidebar",
+    profile: { status: "confirmed", brief: "# Oscar\n\nWorking on the redesign." },
+    skills: [{ id: "i1", role: "instruction", title: "How I like answers", description: "Short, with sources.", owner_reviewed: true, url: "https://mydrops.io/app/d/i1" }],
+    drops: [{ id: "d1", title: "Linear's sidebar", url: "https://mydrops.io/app/d/d1", source_url: null, kind: "link", saved_at: "2026-12-01T09:00:00.000Z", snippet: "the sidebar", summary: null, status: "new", thumbnail_url: null, by_me: true, favorite: true, pinned: false, score: 0.7, why: ["by_me", "favorite", "match"] }],
+    relevant: true,
+    missed: [],
+    hint: null,
+    truncated: true,
+    left_out: 3,
+    ...over,
+  });
+
+  it("sends the task and prints the brief, the skills, then the drops with why each is there", async () => {
+    const { d, out, seen } = signedIn([at("GET", "/context", () => json(200, body()))]);
+    assert.equal(await main(["context", "redesign", "the", "sidebar", "--limit", "5"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { task: "redesign the sidebar", limit: "5" });
+    assert.deepEqual(out, [
+      "# Oscar",
+      "",
+      "Working on the redesign.",
+      "",
+      "Your skills and instructions for AI apps:",
+      "  Instruction: How I like answers (i1): Short, with sources.",
+      "",
+      'Drops for "redesign the sidebar":',
+      "Linear's sidebar  (you wrote it, a favorite, matches the task)",
+      "  https://mydrops.io/app/d/d1",
+      "  the sidebar",
+      "  Still reading: run mydrops get d1 in a minute.",
+      '3 more left out to keep it short: mydrops search "redesign the sidebar" finds them.',
+    ]);
+  });
+
+  it("says the profile is off and still lists the skills, and says when no drop fits", async () => {
+    const { d, out } = signedIn([at("GET", "/context", () => json(200, body({ profile: { status: "off", brief: "" }, drops: [], relevant: false, truncated: false, left_out: 0 })))]);
+    assert.equal(await main(["context", "taxes"], d), EXIT.ok);
+    assert.equal(out[0], "Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, AI apps.");
+    assert.ok(out.includes("  Instruction: How I like answers (i1): Short, with sources."), out.join("\n"));
+    assert.equal(out.at(-1), 'No drop fits "taxes".');
+  });
+});
+
+describe("resurface", () => {
+  it("prints today's picks from your library, each with why", async () => {
+    const card = { ...CARD, id: "d1", title: "Tea notes", app_url: "https://mydrops.io/app/d/d1", reason: "unopened", why: "Saved 3 weeks ago, never opened" };
+    const { d, out, seen } = signedIn([at("GET", "/resurface", () => json(200, { date: "2026-12-11", cards: [card], markdown: "# From your library, 2026-12-11" }))]);
+    assert.equal(await main(["resurface"], d), EXIT.ok);
+    assert.equal(seen[0]!.path, "/resurface");
+    assert.deepEqual(out, ["From your library, 11/12/2026:", "Tea notes  (Saved 3 weeks ago, never opened)", "  https://mydrops.io/app/d/d1"]);
+  });
+
+  it("says what MyDrops says when there is nothing to bring back", async () => {
+    const { d, out } = signedIn([at("GET", "/resurface", () => json(200, { date: "2026-12-11", cards: [], markdown: "# From your library, 2026-12-11\n\nNothing to bring back today." }))]);
+    assert.equal(await main(["resurface"], d), EXIT.ok);
+    assert.deepEqual(out, ["Nothing to bring back today."]);
+  });
+});
+
+describe("reading without marking read", () => {
+  it("get --mark-read marks the drop read; without it, get sends nothing", async () => {
+    const drop = { id: "d1", kind: "note", title: "A note", metadata: { kind: "note" }, text: "x" };
+    const marked = signedIn([at("GET", "/drops/d1", () => json(200, drop))]);
+    assert.equal(await main(["get", "d1", "--mark-read"], marked.d), EXIT.ok);
+    assert.deepEqual(query(marked.seen[0]!.url), { mark_read: "true" });
+    const plain = signedIn([at("GET", "/drops/d1", () => json(200, drop))]);
+    assert.equal(await main(["get", "d1"], plain.d), EXIT.ok);
+    assert.deepEqual(query(plain.seen[0]!.url), {});
+  });
+
+  it("update --read and --unread mark drops read or unread", async () => {
+    for (const [flag, unread] of [["--read", false], ["--unread", true]] as const) {
+      const { d, seen } = signedIn([at("POST", "/drops/bulk", () => json(200, { data: [CARD] }))]);
+      assert.equal(await main(["update", "d1", "d2", flag], d), EXIT.ok);
+      assert.deepEqual(JSON.parse(seen[0]!.body!), { ids: ["d1", "d2"], patch: { unread } });
+    }
+  });
+});
+
+describe("read status, pictures and drops saved together", () => {
+  it("search sends --read-status and --visual, and prints a hit's picture", async () => {
+    const hit = { id: "d1", title: "Whiteboard", url: "https://mydrops.io/app/d/d1", snippet: "a sign-up flow", categories: [], projects: [], where: "picture", status: "ready", thumbnail_url: "https://mydrops.io/api/mydrops/media/k1?e=1&s=x" };
+    const { d, out, seen } = signedIn([at("GET", "/search", () => json(200, { results: [hit], mode: "hybrid" }))]);
+    assert.equal(await main(["search", "sign-up flow", "--visual", "--read-status", "full"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { q: "sign-up flow", where: "visual", read_status: "full" });
+    assert.ok(out.includes("  picture: a sign-up flow"), out.join("\n"));
+    assert.ok(out.includes("  Picture: https://mydrops.io/api/mydrops/media/k1?e=1&s=x"), out.join("\n"));
+  });
+
+  it("ls sends --read-status and --batch", async () => {
+    const { d, seen } = signedIn([at("GET", "/drops", () => json(200, { data: [], has_more: false, next_cursor: null }))]);
+    assert.equal(await main(["ls", "--read-status", "pending", "--batch", "b1"], d), EXIT.ok);
+    assert.deepEqual(query(seen[0]!.url), { read_status: "pending", batch_id: "b1" });
+  });
+
+  it("get prints the picture and the drops saved with it", async () => {
+    const drop = { ...CARD, id: "d1", text: "x", thumbnail_url: "https://mydrops.io/api/mydrops/media/k1?e=1&s=x", batch_id: "b1", batch_size: 3 };
+    const { d, out } = signedIn([at("GET", "/drops/d1", () => json(200, drop))]);
+    assert.equal(await main(["get", "d1"], d), EXIT.ok);
+    assert.ok(out.includes("  Picture: https://mydrops.io/api/mydrops/media/k1?e=1&s=x"), out.join("\n"));
+    assert.ok(out.includes("  Saved with 2 others: mydrops ls --batch b1"), out.join("\n"));
+    const two = signedIn([at("GET", "/drops/d1", () => json(200, { ...drop, batch_size: 2, thumbnail_url: null }))]);
+    assert.equal(await main(["get", "d1"], two.d), EXIT.ok);
+    assert.ok(two.out.includes("  Saved with 1 other: mydrops ls --batch b1"), two.out.join("\n"));
+    assert.ok(!two.out.some((l) => l.includes("Picture:")), two.out.join("\n"));
+  });
+
+  it("related lists the drops saved together with it", async () => {
+    const body = { drops: [{ ...CARD, id: "d2", title: "A near one", score: 0.8 }], relevant: true, hint: null, saved_with: [{ ...CARD, id: "d3", title: "Came with it" }] };
+    const { d, out } = signedIn([at("GET", "/drops/d1/related", () => json(200, body))]);
+    assert.equal(await main(["related", "d1"], d), EXIT.ok);
+    const i = out.indexOf("Saved together with it:");
+    assert.ok(i > 0, out.join("\n"));
+    assert.equal(out[i + 1], "Came with it");
+  });
+});
+
+describe("save: connected drops", () => {
+  it("lists the drops a link the library had brought in, and says nothing when there are none", async () => {
+    const linked = [{ ...CARD, id: "c1", title: "A page it links to" }, { ...CARD, id: "c2", title: "Another one" }];
+    const had = signedIn([at("POST", "/drops", () => json(200, { drop: CARD, created: false, filed: {}, connected: linked }))]);
+    assert.equal(await main(["save", "https://example.test/post"], had.d), EXIT.ok);
+    const i = had.out.indexOf("  It brought in 2 connected drops:");
+    assert.ok(i > 0, had.out.join("\n"));
+    assert.deepEqual(had.out.slice(i + 1, i + 3), ["    A page it links to (c1)", "    Another one (c2)"]);
+    const fresh = signedIn([at("POST", "/drops", () => json(200, { drop: CARD, created: true, filed: {}, connected: [] }))]);
+    assert.equal(await main(["save", "https://example.test/new"], fresh.d), EXIT.ok);
+    assert.ok(!fresh.out.some((l) => l.includes("connected")), fresh.out.join("\n"));
   });
 });

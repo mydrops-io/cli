@@ -32,6 +32,18 @@ export interface Me {
 
 export const n = (x: number) => x.toLocaleString("en-GB");
 
+/** A count and its noun: "1 drop", "1,234 drops". */
+export const plural = (x: number, word: string) => `${n(x)} ${word}${x === 1 ? "" : "s"}`;
+
+/** The app a key wrote from, as a person names it (the server sends X-MyDrops-Client's value). */
+const CLIENTS: Record<string, string> = { cli: "CLI", "mcp-stdio": "mydrops-mcp" };
+
+/** Who wrote a revision, once: the person's or key's name, an agent's name with its app ("Laptop (CLI)"). */
+export function writerOf(by?: string | null, byName?: string | null): string {
+  const raw = one(byName) || (by?.startsWith("agent:") ? one(by.slice("agent:".length)) : by === "person" || by === "agent" ? "" : one(by));
+  return raw.replace(/ \(([^()]+)\)$/, (m, c: string) => (CLIENTS[c] ? ` (${CLIENTS[c]})` : m));
+}
+
 /** Text without terminal control characters; tabs and new lines stay. */
 export const clean = (s: unknown) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
 /** One line: control characters out, runs of white space as one space. */
@@ -97,7 +109,12 @@ export interface SearchResult {
   matched?: string[];
   /** "new" while MyDrops is still reading it. */
   status?: string;
+  /** A signed link to the drop's picture, for hours. */
+  thumbnail_url?: string | null;
 }
+
+/** The drop's picture: a signed link that works for a few hours. */
+const pictureLine = (url: unknown): string[] => (typeof url === "string" && url ? [`  Picture: ${one(url)}`] : []);
 
 export interface SearchBody {
   results?: SearchResult[];
@@ -124,11 +141,76 @@ export function searchLines(query: string, body: SearchBody): string[] {
     lines.push(`  ${filedLine(r.categories, r.projects)}`);
     const snip = one(r.snippet);
     if (snip) lines.push(`  ${r.where ? `${one(r.where)}: ` : ""}${short(snip, 160)}`);
+    lines.push(...pictureLine(r.thumbnail_url));
     lines.push(...stillLine(r));
   }
   if (body.hint) lines.push(one(body.hint));
   lines.push(`${results.length} result${results.length === 1 ? "" : "s"}${body.mode === "keyword" ? " (keyword search)" : ""}.`);
   return lines;
+}
+
+export interface Passage {
+  id?: string;
+  title?: string | null;
+  url?: string | null;
+  where?: string | null;
+  text?: string | null;
+  score?: number;
+  status?: string;
+  thumbnail_url?: string | null;
+}
+
+export interface AskBody {
+  passages?: Passage[];
+  relevant?: boolean;
+  hint?: string | null;
+  mode?: string;
+  /** True when --max-chars cut passages or their text. */
+  truncated?: boolean;
+}
+
+/** Each passage: its drop, where in it, the text itself and the link to cite; best first. */
+export function askLines(question: string, body: AskBody): string[] {
+  const passages = body.passages ?? [];
+  const hint = body.hint ? [one(body.hint)] : [];
+  if (!passages.length) return [`Nothing in your library answers "${one(question)}".`, ...hint];
+  const lines: string[] = [];
+  if (body.relevant === false) lines.push("Nothing in your library answers this well; these are the closest.");
+  for (const p of passages) {
+    const head = [one(p.title) || "(untitled)", ...(p.id ? [`(${one(p.id)})`] : [])].join(" ");
+    const where = one(p.where);
+    lines.push(`${head}${where ? `, ${where}` : ""}${typeof p.score === "number" ? `  (score ${p.score.toFixed(2)})` : ""}`);
+    for (const l of clean(p.text ?? "").trim().split("\n")) if (l.trim()) lines.push(`  ${l}`);
+    if (p.url) lines.push(`  ${one(p.url)}`);
+    lines.push(...pictureLine(p.thumbnail_url));
+    lines.push(...stillLine(p));
+  }
+  lines.push(...hint);
+  const count = `${plural(passages.length, "passage")}${body.mode === "keyword" ? " (keyword search)" : ""}.`;
+  lines.push(body.truncated ? `${count} More would not fit: raise --max-chars or ask something narrower.` : count);
+  return lines;
+}
+
+export interface Resurface {
+  date?: string;
+  cards?: (Card & { why?: string })[];
+  markdown?: string;
+}
+
+/** Today's picks, each with why; with none, what MyDrops says instead (its Markdown, without the heading). */
+export function resurfaceLines(r: Resurface): string[] {
+  const cards = r.cards ?? [];
+  if (!cards.length) {
+    const said = clean(r.markdown ?? "").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
+    return said.length ? said : ["Nothing to bring back today."];
+  }
+  return [
+    `From your library, ${day(r.date)}:`,
+    ...cards.flatMap((c) => {
+      const link = one(c.app_url ?? c.url);
+      return [`${titleOf(c)}${one(c.why) ? `  (${one(c.why)})` : ""}`, ...(link ? [`  ${link}`] : []), ...stillLine(c)];
+    }),
+  ];
 }
 
 export interface Page {
@@ -143,7 +225,7 @@ export interface Page {
 }
 
 /** A drop MyDrops hasn't finished reading (status "new"): its text and summary come in a minute. */
-function stillLine(d: { id?: string; status?: string }): string[] {
+export function stillLine(d: { id?: string; status?: string }): string[] {
   return d.status === "new" && d.id ? [`  Still reading: run mydrops get ${one(d.id)} in a minute.`] : [];
 }
 
@@ -165,6 +247,8 @@ export function changesLines(body: Page): string[] {
 }
 
 export interface Related {
+  /** The drops saved together with it, in the order they came. */
+  saved_with?: Card[];
   data?: (Card & { score?: number; relevance?: number })[];
   drops?: (Card & { score?: number; relevance?: number })[];
   reason?: string;
@@ -184,8 +268,9 @@ export function relatedLines(id: string, body: Related): string[] {
     ...drops.flatMap((c) => {
       const [title, ...rest] = cardLines(c);
       const how = typeof c.relevance === "number" ? `relevance ${c.relevance.toFixed(2)}` : typeof c.score === "number" ? c.score.toFixed(2) : "";
-      return [how ? `${title}  (${how})` : title!, ...rest];
+      return [how ? `${title}  (${how})` : title!, ...rest, ...stillLine(c)];
     }),
+    ...(body.saved_with?.length ? ["", "Saved together with it:", ...body.saved_with.flatMap((c) => [...cardLines(c), ...stillLine(c)])] : []),
   ];
 }
 
@@ -202,7 +287,7 @@ export interface Group {
 export function groupLines(groups: Group[]): string[] {
   return groups.flatMap((g) => [
     `${one(g.label) || one(g.key) || "(no name)"} (${n(g.count ?? 0)})`,
-    ...(g.drops ?? []).map((c) => `  ${titleOf(c)}`),
+    ...(g.drops ?? []).map((c) => `  ${titleOf(c)}${c.status === "new" ? " (still reading)" : ""}`),
     ...(g.list_drops ? [`  All of them: ${lsCommand(g.list_drops)}`] : []),
   ]);
 }
@@ -277,8 +362,8 @@ export interface Library extends Me {
 
 /** The library's counts: drops and unread, then the marks MyDrops counts (a server before them sends none). */
 function totalsLine(t: NonNullable<Library["totals"]>): string {
-  const parts = [`${n(t.drops ?? 0)} drops`, `${n(t.unread ?? 0)} unread`];
-  if (typeof t.favorite === "number") parts.push(`${n(t.favorite)} favorite${t.favorite === 1 ? "" : "s"}`);
+  const parts = [plural(t.drops ?? 0, "drop"), `${n(t.unread ?? 0)} unread`];
+  if (typeof t.favorite === "number") parts.push(plural(t.favorite, "favorite"));
   if (typeof t.pinned === "number") parts.push(`${n(t.pinned)} pinned`);
   if (typeof t.colored === "number") parts.push(`${n(t.colored)} with a color`);
   if (typeof t.by_me === "number") parts.push(`${n(t.by_me)} you wrote yourself`);
@@ -286,7 +371,7 @@ function totalsLine(t: NonNullable<Library["totals"]>): string {
 }
 
 export function libraryLines(lib: Library): string[] {
-  const lines = [whoLine(lib)];
+  const lines: string[] = [];
   if (lib.totals) lines.push(totalsLine(lib.totals));
   const cats = lib.categories ?? [];
   if (cats.length) lines.push(`Categories: ${cats.map((c) => `${one(c.slug)} (${n(c.count ?? 0)})`).join(", ")}.`);
@@ -330,6 +415,10 @@ export interface Drop extends Card {
   read_status?: string;
   final_url?: string | null;
   chars_read?: number;
+  thumbnail_url?: string | null;
+  batch_id?: string | null;
+  /** The live drops of its batch this key can see, itself included. */
+  batch_size?: number;
   metadata?: { next_from?: number | null; source_url?: string | null; saved_by?: string; text_trust?: string } & Record<string, unknown>;
 }
 
@@ -337,7 +426,7 @@ export interface Drop extends Card {
 function readLine(d: Drop): string | null {
   const status = String(d.read_status ?? d.metadata?.read_status ?? "");
   const chars = d.chars_read ?? d.metadata?.chars_read;
-  const count = typeof chars === "number" ? ` (${n(chars)} characters)` : "";
+  const count = typeof chars === "number" ? ` (${plural(chars, "character")})` : "";
   const finalUrl = one(d.final_url ?? (d.metadata?.final_url as string | null | undefined) ?? null);
   switch (status) {
     case "pending":
@@ -376,7 +465,11 @@ export function dropLines(d: Drop): string[] {
   if (trust) lines.push(`  Text: ${trust}`);
   const read = readLine(d);
   if (read) lines.push(`  Read: ${read}`);
-  if (d.file?.name) lines.push(`  File: ${one(d.file.name)}${typeof d.file.size === "number" ? `, ${n(d.file.size)} bytes` : ""}`);
+  if (d.file?.name) lines.push(`  File: ${one(d.file.name)}${typeof d.file.size === "number" ? `, ${plural(d.file.size, "byte")}` : ""}`);
+  lines.push(...pictureLine(d.thumbnail_url ?? d.metadata?.thumbnail_url));
+  const batch = one(d.batch_id ?? (d.metadata?.batch_id as string | null | undefined) ?? null);
+  const size = d.batch_size ?? (d.metadata?.batch_size as number | undefined);
+  if (batch && typeof size === "number" && size > 1) lines.push(`  Saved with ${plural(size - 1, "other")}: mydrops ls --batch ${batch}`);
   const text = clean(d.text).trim();
   if (text) lines.push("", text);
   const next = d.next_from ?? d.metadata?.next_from;

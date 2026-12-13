@@ -2,6 +2,21 @@
 
 Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published by pushing its tag; see [RELEASING.md](RELEASING.md).
 
+## 0.7.0 (13/12/2026)
+
+- `mydrops context "<task>"`: everything to start a task in one call: your profile, your skills and instructions, and the drops that fit the task, each saying why (you wrote it, a favorite, pinned, matches the task).
+- `mydrops ask "<question>"`: the passages of your library that answer a question, best first, each with where it is in the drop and its link. Takes `search`'s filters, `--visual`, `--limit` and `--max-chars`, and prints a passage's picture as a link when it has one.
+- `mydrops resurface`: old saves worth bringing back today, each with why, the same picks as the app's "From your library".
+- `get` leaves a drop unread unless you pass `--mark-read`; `update --read` and `--unread` mark drops read or unread.
+- `--kind note` takes in text files (Markdown, txt).
+- `save` of a link your library already had lists the connected drops its read brought in.
+- `search --visual` searches only what pictures show, described in words. `search` and `ls` take `--read-status`. `ls --batch <id>` lists the drops saved together, in the order they came; `get` says how many were saved with a drop, and `related` lists them. Hits and `get` print a drop's picture as a link that works for a few hours. `ls --changed-since` counts content changes only, not MyDrops reading a page again.
+- `related`, `digest` and `ls --group-by` say when MyDrops is still reading a drop, as `search` and `ls` do.
+- MyDrops' Settings page for keys and connected apps is called AI apps now (it was Agents); every message and the README name it so.
+- `log` names who wrote each revision once, with the app a key wrote from ("Laptop (CLI)", "Laptop (mydrops-mcp)"), and calls a first revision "created" instead of printing `[]`. A refused push names who changed the drop the same way.
+- `library` no longer starts with "Signed in as…"; that line is `whoami`'s and `init`'s. One of anything is counted in the singular: "1 drop", "1 byte", "Try again in 1 second".
+- `init` says why each agent asks you to sign in once more after it adds the MCP server: your key stays out of the agents' settings files.
+
 ## 0.6.2 (10/12/2026)
 
 - `search` and `ls` say when MyDrops is still reading a drop you just saved: "Still reading: run mydrops get <id> in a minute."
