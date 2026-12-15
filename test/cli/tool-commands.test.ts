@@ -132,12 +132,83 @@ describe("search relevance", () => {
     assert.ok(out.includes('No result holds "stripe": these match the rest of the query.'), out.join("\n"));
   });
 
-  it("says plainly when nothing in the library answers", async () => {
+  it("reports a missed search without claiming the library has no answer", async () => {
     const body = { results: [], mode: "hybrid", relevant: false, missed: ["quokka"], hint: null };
     const { d, out } = signedIn([at("GET", "/search", () => json(200, body))]);
     assert.equal(await main(["search", "quokka"], d), EXIT.ok);
-    assert.equal(out[0], 'Nothing in your library answers "quokka".');
+    assert.equal(out[0], 'No matches for "quokka".');
+    assert.match(out.join("\n"), /shorter|category/);
   });
+});
+
+describe("source evidence", () => {
+  it("describes finding passages and matches in command help without promising a complete answer", async () => {
+    const { d, out } = signedIn();
+    assert.equal(await main(["--help"], d), EXIT.ok);
+    const help = out.join("\n");
+    assert.match(help, /ask +find passages for a question/);
+    assert.match(help, /context +start a task with .*matching drops/);
+  });
+
+  for (const [cmd, field] of [["search", "results"], ["ask", "passages"], ["context", "drops"]] as const) {
+    const run = async (matches: object[], hint: string | null, machine = false) => {
+      const body = { [field]: matches, relevant: matches.length > 0, hint };
+      const { d, out, seen } = signedIn([at("GET", `/${cmd}`, () => json(200, body))]);
+      assert.equal(await main([cmd, "travel", ...(machine ? ["--json"] : [])], d), EXIT.ok);
+      assert.equal(seen.length, 1);
+      if (machine) assert.deepEqual(JSON.parse(out.join("\n")), body);
+      return out.join("\n");
+    };
+
+    it(`${cmd} distinguishes a finished job from a readable page and keeps a note visible`, async () => {
+      const blocked = { id: "d1", title: "Terms", status: "ready", read_status: "failed", where: "title", capture_quality: "none" };
+      const note = { id: "d2", title: "Notes", status: "ready", read_status: "parked", where: "note", capture_quality: "none", snippet: "I called Monday", text: "I called Monday" };
+      const output = await run([blocked, note], null);
+      assert.match(output, /failed/i);
+      assert.match(output, /title alone/i);
+      assert.match(output, /no (usable )?(capture|source text)/i);
+      assert.match(output, /parked/i);
+      assert.match(output, /I called Monday/);
+      assert.match(output, /note/i);
+      assert.doesNotMatch(output, /nothing was read|nothing to read/i);
+      await run([blocked, note], null, true);
+    });
+
+    it(`${cmd} shows the location and flags an incomplete, possibly related source`, async () => {
+      const lead = { id: "d3", title: "Room quote", where: "page 2", status: "ready", why: ["match"], read_status: "partial", capture_quality: "thin", supporting: "shared_topic", snippet: "Offer", text: "Offer" };
+      const output = await run([lead], "Check the date.");
+      assert.match(output, /page 2/);
+      assert.match(output, /partial/);
+      assert.match(output, /thin/);
+      assert.match(output, /possibly related|possible connection/i);
+      assert.ok(output.indexOf("Possibly related") < output.indexOf("Offer"), "warn before the text of a possible match");
+      assert.doesNotMatch(output, /matches the task/);
+      assert.match(output, /Check the date\./);
+      await run([lead], null, true);
+    });
+
+    it(`${cmd} keeps the server's hint even when the search returns no matches`, async () => {
+      const output = await run([], "Try shorter words.");
+      assert.match(output, /No matches for "travel"/);
+      assert.match(output, /Try shorter words\./);
+      assert.doesNotMatch(output, /nothing in your library answers/i);
+    });
+
+    it(`${cmd} handles older clients, pending jobs and redirects without extra reads`, async () => {
+      const output = await run([
+        { id: "d4", title: "Unfinished", status: "ready", read_status: "pending", capture_quality: "none" },
+        { id: "d5", title: "Earlier page", status: "failed", where: "title" },
+        { id: "d6", title: "Excerpt", read_status: "paywalled", capture_quality: "thin" },
+        { id: "d7", title: "Site", read_status: "redirected", capture_quality: "noisy" },
+      ], null);
+      assert.match(output, /Still reading: run mydrops get d4/);
+      assert.match(output, /failed/);
+      assert.match(output, /paywalled/);
+      assert.match(output, /redirected/);
+      assert.match(output, /noisy/);
+      assert.doesNotMatch(output, /No usable source text.*Earlier page/s);
+    });
+  }
 });
 
 describe("an unknown option", () => {
@@ -388,10 +459,10 @@ describe("ask", () => {
     assert.deepEqual(out, ["Linear's sidebar (d1), Summary  (score 0.81)", "  How Linear rebuilt its sidebar.", "  In three weeks.", "  https://mydrops.io/app/d/d1", "1 passage."]);
   });
 
-  it("says when nothing answers, when the budget cut passages, and when a drop is still being read", async () => {
+  it("says when no passage matched, when the budget cut passages, and when a drop is still being read", async () => {
     const none = signedIn([at("GET", "/ask", () => json(200, answer({ passages: [], relevant: false, hint: "Nothing with kind=image; 2 drops match without it: drop the kind filter." })))]);
     assert.equal(await main(["ask", "pricing"], none.d), EXIT.ok);
-    assert.deepEqual(none.out, ['Nothing in your library answers "pricing".', "Nothing with kind=image; 2 drops match without it: drop the kind filter."]);
+    assert.deepEqual(none.out, ['No matches for "pricing".', "Nothing with kind=image; 2 drops match without it: drop the kind filter."]);
     const cut = signedIn([at("GET", "/ask", () => json(200, answer({ passages: [{ ...passage, id: "d9", status: "new" }], truncated: true, mode: "keyword" })))]);
     assert.equal(await main(["ask", "pricing"], cut.d), EXIT.ok);
     assert.ok(cut.out.includes("  Still reading: run mydrops get d9 in a minute."), cut.out.join("\n"));
@@ -453,7 +524,8 @@ describe("context", () => {
     assert.equal(await main(["context", "taxes"], d), EXIT.ok);
     assert.equal(out[0], "Your profile is off, so AI apps don't get it. Turn it on in MyDrops, Settings, AI apps.");
     assert.ok(out.includes("  Instruction: How I like answers (i1): Short, with sources."), out.join("\n"));
-    assert.equal(out.at(-1), 'No drop fits "taxes".');
+    assert.ok(out.includes('No matches for "taxes".'));
+    assert.match(out.at(-1)!, /shorter|category/);
   });
 
   it("prints a draft profile's brief as MyDrops sends it, with its draft note and where to edit it once", async () => {

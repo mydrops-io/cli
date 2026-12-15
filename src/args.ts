@@ -79,7 +79,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "context",
     usage: "mydrops context <task> [--limit <n>]",
-    summary: "everything to start a task: your profile, your skills and instructions, and the drops that fit it, with why",
+    summary: "start a task with your profile, skills, instructions and matching drops",
     examples: ['mydrops context "draft the Q1 pricing page"', 'mydrops context "plan the offsite" --limit 3 --json'],
     options: { ...json, limit: S },
     help: [["--limit <n>", "how many drops, 1 to 20 (default 8)"]],
@@ -96,7 +96,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "ask",
     usage: "mydrops ask <question> [--category --project --tag --kind --after --before --favorite --pinned --by-me --visual --limit --max-chars]",
-    summary: "the passages of your library that answer a question, best first, each with its link; you or your AI write the answer",
+    summary: "find passages for a question with a link to each source",
     examples: ['mydrops ask "What did we decide about pricing?"', 'mydrops ask "How did Linear rebuild its sidebar?" --limit 3 --json'],
     options: { ...json, category: S, project: S, tag: S, kind: S, after: S, before: S, favorite: B, pinned: B, "by-me": B, visual: B, limit: S, "max-chars": S },
     help: [

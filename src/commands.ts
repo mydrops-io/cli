@@ -12,8 +12,8 @@ import type { Filing, Parsed } from "./args.ts";
 import type { Credentials } from "./config.ts";
 import type { Deps } from "./deps.ts";
 import { EXIT } from "./deps.ts";
-import { askLines, cardLines, categoryLines, clean, changesLines, colorLine, digestLines, dropLines, libraryLines, meLines, one, plural, projectLine, relatedLines, resurfaceLines, searchLines, stillLine, titleOf, viewLines } from "./format.ts";
-import type { AskBody, Resurface } from "./format.ts";
+import { askLines, cardLines, categoryLines, clean, changesLines, colorLine, digestLines, dropLines, evidenceLines, libraryLines, meLines, noMatchLines, one, plural, projectLine, relatedLines, resurfaceLines, searchLines, snippetLines, stillLine, titleOf, viewLines } from "./format.ts";
+import type { AskBody, MatchEvidence, Resurface } from "./format.ts";
 import type { Card, Category, Color, Digest, Drop, Library, Me, Page, Project, Related, SearchBody, View } from "./format.ts";
 import { credentialsLine } from "./signin.ts";
 import { skillExport } from "./skill-export.ts";
@@ -295,12 +295,10 @@ function briefLines(profile: { brief?: string; status?: string }): string[] {
   return clean(profile.brief ?? "").split("\n");
 }
 
-interface ContextDrop {
-  id?: string;
+interface ContextDrop extends MatchEvidence {
   title?: string | null;
   url?: string | null;
   snippet?: string | null;
-  status?: string;
   why?: string[];
 }
 
@@ -321,15 +319,13 @@ const WHY: Record<string, string> = { by_me: "you wrote it", favorite: "a favori
 function contextLines(task: string, c: ContextBody): string[] {
   const drops = c.drops ?? [];
   const lines = [...briefLines(c.profile ?? {}), ...skillLines(c.skills ?? []), ""];
-  if (!drops.length) return [...lines, ...(c.hint ? [one(c.hint)] : []), `No drop fits "${one(task)}".`];
+  if (!drops.length) return [...lines, ...noMatchLines(task, c.hint)];
   lines.push(`Drops for "${one(task)}":`);
   for (const d of drops) {
-    const why = (d.why ?? []).map((w) => WHY[w] ?? one(w)).filter(Boolean);
+    const why = (d.why ?? []).filter((w) => w !== "match" || d.supporting !== "shared_topic").map((w) => WHY[w] ?? one(w)).filter(Boolean);
     lines.push(`${one(d.title) || "(untitled)"}${why.length ? `  (${why.join(", ")})` : ""}`);
     if (d.url) lines.push(`  ${one(d.url)}`);
-    const snip = one(d.snippet);
-    if (snip) lines.push(`  ${snip.length > 160 ? `${snip.slice(0, 159)}…` : snip}`);
-    lines.push(...stillLine(d));
+    lines.push(...evidenceLines(d), ...snippetLines(d), ...stillLine(d));
   }
   if (c.hint) lines.push(one(c.hint));
   if (c.truncated && c.left_out) lines.push(`${c.left_out} more left out to keep it short: mydrops search "${one(task)}" finds them.`);

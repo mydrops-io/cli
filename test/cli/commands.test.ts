@@ -123,6 +123,26 @@ describe("read commands", () => {
     assert.match(await read({ read_status: "pending" }), /Read: still reading/);
     assert.doesNotMatch(await read({ read_status: "full", chars_read: 5000 }), /Read: /);
   });
+
+  it("get checks the capture quality on REST and nested responses without confusing the saved note with the page", async () => {
+    for (const fields of [
+      { read_status: "failed", capture_quality: "none", note: "My note about the quote" },
+      { metadata: { read_status: "failed", capture_quality: "none", note: "My note about the quote" } },
+    ]) {
+      const { d, out } = signedIn([at("GET", "/drops/d1", () => json(200, { ...CARD, status: "ready", text: "", ...fields }))]);
+      assert.equal(await main(["get", "d1"], d), EXIT.ok);
+      const printed = out.join("\n");
+      assert.match(printed, /failed/);
+      assert.match(printed, /no usable source text/i);
+      assert.match(printed, /Saved note: My note about the quote/);
+      assert.doesNotMatch(printed, /nothing was read/i);
+    }
+  });
+  it("get identifies a saved note separately when the source could not be read", async () => {
+    const { d, out } = signedIn([at("GET", "/drops/d1", () => json(200, { ...CARD, read_status: "parked", text: "", note: "I called\nMonday.\u0007" }))]);
+    assert.equal(await main(["get", "d1"], d), EXIT.ok);
+    assert.ok(out.includes("  Saved note: I called Monday."), out.join("\n"));
+  });
 });
 
 describe("save", () => {

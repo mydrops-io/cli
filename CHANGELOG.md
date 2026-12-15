@@ -4,6 +4,8 @@ Changes to the `mydrops` package. Dates are DD/MM/YYYY. A release is published b
 
 ## Unreleased
 
+- `context`, `ask` and `search` show where a match came from and warn when the saved text is incomplete. They flag possible connections so you can check the original before relying on them.
+- If an answer is missing a detail, the guide shows how to retry with fewer words or browse a category and then check the source with `get`.
 - `context` and `profile` print a draft profile's brief as MyDrops sends it, so its "a draft, not confirmed yet" line shows once. 0.7.0 added a second line of its own.
 
 ## 0.7.0 (13/12/2026)

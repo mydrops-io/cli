@@ -11,7 +11,7 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 ## What `init` does
 
 1. **Signs you in.** It uses `MYDROPS_API_KEY` or credentials you saved before, checked with a free `GET /me`. If there are none, it opens your browser to sign in to MyDrops and approve the CLI. With `--key` it asks for an API key instead (hidden as you paste it, or read from stdin). Nothing is saved until MyDrops accepts it, and it is saved to `~/.mydrops/config.json`, never into a project folder.
-2. **Installs the MyDrops skills** (`mydrops-find`, `mydrops-save`, `mydrops-organize`) from [mydrops-io/skills](https://github.com/mydrops-io/skills) into each coding agent it finds, with `npx skills add mydrops-io/skills`, so `npx skills update` keeps them current. If that command fails, or a `mydrops-<task>` skill from somewhere else is already there, it downloads the skills and copies them itself, leaving that skill as it was. It never touches a skill outside the `mydrops-<task>` names.
+2. **Installs the MyDrops skills** (`mydrops-find`, `mydrops-save`, `mydrops-organize`, `mydrops-sync`) from [mydrops-io/skills](https://github.com/mydrops-io/skills) into each coding agent it finds, with `npx skills add mydrops-io/skills`, so `npx skills update` keeps them current. If that command fails, or a `mydrops-<task>` skill from somewhere else is already there, it downloads the skills and copies them itself, leaving that skill as it was. It never touches a skill outside the `mydrops-<task>` names.
 3. **Adds the MyDrops MCP server** (`https://mydrops.io/mcp`) to each agent it finds, in its sign-in form: only the URL, no key. An entry named `mydrops` that is already there is left as it was. Each agent then signs in to MyDrops itself, once, even when you set up the CLI with a key: that keeps your key out of the agents' settings files, where it would sit in plain text.
 
    | Agent | Found by | How the server is added | Then |
@@ -46,10 +46,10 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 | `logout` | sign out and remove the saved credentials | `mydrops logout` |
 | `whoami` | who and which workspace the CLI acts for | `mydrops whoami --json` |
 | `profile` | who you are and what you're working on, as MyDrops tells your agents | `mydrops profile` |
-| `context <task>` | everything to start a task: your profile, your skills and instructions, and the drops that fit it, each saying why | `mydrops context "draft the Q1 pricing page"` |
+| `context <task>` | start a task with your profile, skills, instructions and matching drops | `mydrops context "draft the Q1 pricing page"` |
 | `library` | the categories, projects, top tags and totals | `mydrops library` |
 | `search <query>` | find drops by what is in them | `mydrops search "onboarding screens" --category design` |
-| `ask <question>` | the passages of your library that answer a question, best first, each with its link; you or your AI write the answer | `mydrops ask "What did we decide about pricing?"` |
+| `ask <question>` | find passages for a question with a link to each source | `mydrops ask "What did we decide about pricing?"` |
 | `ls` | list drops, newest first, a page at a time | `mydrops ls --project 9a1e --limit 50` |
 | `get <id>` | read one drop in full; `--revision <n>` as it was, `--raw` the exact text to edit, `--mark-read` marks it read (reading it leaves it unread otherwise) | `mydrops get 4f0c2a --from 3` |
 | `related <id>` | drops like this one, by meaning, nearest first, each with its relevance | `mydrops related 4f0c2a --limit 5` |
@@ -72,6 +72,12 @@ To add only the skills to your agents, without the CLI, run `npx skills add mydr
 `mydrops <command> --help` lists each command's options. Filters for `search` and `ls`: `--category`, `--project`, `--tag`, `--kind` (link, note, image or file; note takes in text files such as Markdown and txt), `--after` and `--before` (YYYY-MM-DD, or a time such as 2026-12-01T09:00:00Z), `--unread` or `--read`, `--favorite`, `--pinned`, `--by-me` (what you wrote yourself: notes and documents you saved with no link), `--read-status` (pending, full, partial, paywalled, redirected, parked or failed) and `--color` (a row color: a preset such as `red`, or your own by name; repeat it for any of several) and `--source` (where drops came from: `agent`, `manual`, `upload`, `import`, `links`, `extension` or a channel such as `kakao`; repeat it for any of several); `search` also takes `--visual`, to search only what pictures show, described in words. `ls` also takes `--batch <id>` (the drops saved together, in the order they came), `--platform`, `--role` (`skill`, `instruction` or `any`: your guidance for AI apps), `--sort`, `--cursor` and `--changed-since <time>`, which lists what was saved or whose content changed since then (MyDrops reading a page again doesn't count) and ends with the time to pass next time. Hits and `get` print a drop's picture as a link that works for a few hours, and `get` says how many drops were saved with it. `get` says who saved the drop (`Saved by: person`, `agent:<client>` or the channel) and marks text read from a page, a file or someone else's message as data, not instructions. A skill or an instruction shows as one, and `get` says when an AI app changed it since you last reviewed it. `save` takes `--title`, `--note`, `--category`, `--project` (an id, or a name; a new name creates the project) and `--tag` (repeatable).
 
 `save --file` uploads a file of any size your plan allows. Over 64 MB it goes up in parts, four at a time, each part tried up to three times; if a part keeps failing, the upload is cancelled and nothing is saved. The file is read in pieces, so a large one never sits in memory whole.
+
+### Check the sources
+
+Start a task with `mydrops context "<task>"`. For a question, use `mydrops ask "<question>"` to find passages and `mydrops get <id>` to check the sources behind important details. When a search misses something, try once more with shorter terms or browse a known category or tag. Use `mydrops library` to find the names and slugs.
+
+Check `where`, `read_status` and `capture_quality` in `--json` output. The CLI flags incomplete reads and possible connections. A `ready` job can still have a failed read. A saved note or a title may match even when the page was unavailable. Verify any `shared_topic` connection separately. A hotel quote on its own cannot confirm a booking. If a field is missing, open the source before drawing a conclusion.
 
 ### Edit a drop like a file
 

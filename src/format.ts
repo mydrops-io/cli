@@ -95,20 +95,26 @@ export function meLines(me: Me): string[] {
   return lines;
 }
 
-export interface SearchResult {
+/** Older servers may only supply the processing status. */
+export interface MatchEvidence {
   id?: string;
+  status?: string;
+  where?: string | null;
+  read_status?: string | null;
+  capture_quality?: string;
+  supporting?: string;
+}
+
+export interface SearchResult extends MatchEvidence {
   title?: string | null;
   url?: string | null;
   snippet?: string | null;
   categories?: string[];
   projects?: (ProjectRef | string)[];
-  where?: string | null;
   /** How well it answers, 0 to 1, whether words or meaning found it. */
   score?: number;
   /** The query's words the drop holds. */
   matched?: string[];
-  /** "new" while MyDrops is still reading it. */
-  status?: string;
   /** A signed link to the drop's picture, for hours. */
   thumbnail_url?: string | null;
 }
@@ -119,18 +125,50 @@ const pictureLine = (url: unknown): string[] => (typeof url === "string" && url 
 export interface SearchBody {
   results?: SearchResult[];
   mode?: string;
-  /** False when nothing in the library answers the query. */
+  /** Whether this query found a close match. */
   relevant?: boolean;
   hint?: string | null;
 }
 
 const short = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
+export function noMatchLines(query: string, hint?: string | null): string[] {
+  return [`No matches for "${one(query)}".`, one(hint) || "Try shorter terms or browse a category with mydrops ls --category <slug>."];
+}
+
+function captureLines(quality: unknown): string[] {
+  if (quality === "none") return ["  No usable source text."];
+  if (quality === "thin" || quality === "noisy") return [`  The captured text is ${quality}. Check the source.`];
+  return [];
+}
+
+/** A match can come from the title or the person's note even if the page failed. */
+export function evidenceLines(match: MatchEvidence): string[] {
+  const lines: string[] = [];
+  if (match.supporting === "shared_topic") lines.push("  Possibly related. Check the connection in the source.");
+  if (match.status === "new" || match.read_status === "pending") return lines;
+  const status = match.read_status ?? match.status;
+  const read = readLine({ read_status: status });
+  if (read) lines.push(`  Read: ${read}.`);
+  lines.push(...captureLines(match.capture_quality));
+  if (one(match.where).toLowerCase() === "title" && (status !== "full" || match.capture_quality === "none")) {
+    lines.push("  A title alone cannot confirm the contents.");
+  }
+  return lines;
+}
+
+export function snippetLines(match: MatchEvidence & { snippet?: string | null }): string[] {
+  const where = one(match.where);
+  const text = short(one(match.snippet), 160);
+  if (!text) return where ? [`  Match in ${where}.`] : [];
+  return [`  ${where ? `${where}: ` : ""}${text}`];
+}
+
 export function searchLines(query: string, body: SearchBody): string[] {
   const results = body.results ?? [];
-  if (!results.length) return [body.relevant === false ? `Nothing in your library answers "${one(query)}".` : `Nothing found for "${one(query)}".`];
+  if (!results.length) return noMatchLines(query, body.hint);
   const lines: string[] = [];
-  if (body.relevant === false) lines.push("Nothing in your library answers this well; these are the closest.");
+  if (body.relevant === false) lines.push("These are the closest matches for this search.");
   for (const r of results) {
     const why = [
       ...(typeof r.score === "number" ? [`score ${r.score.toFixed(2)}`] : []),
@@ -139,8 +177,7 @@ export function searchLines(query: string, body: SearchBody): string[] {
     lines.push(`${one(r.title) || "(untitled)"}${why.length ? `  (${why.join(", ")})` : ""}`);
     if (r.url) lines.push(`  ${one(r.url)}`);
     lines.push(`  ${filedLine(r.categories, r.projects)}`);
-    const snip = one(r.snippet);
-    if (snip) lines.push(`  ${r.where ? `${one(r.where)}: ` : ""}${short(snip, 160)}`);
+    lines.push(...evidenceLines(r), ...snippetLines(r));
     lines.push(...pictureLine(r.thumbnail_url));
     lines.push(...stillLine(r));
   }
@@ -149,14 +186,11 @@ export function searchLines(query: string, body: SearchBody): string[] {
   return lines;
 }
 
-export interface Passage {
-  id?: string;
+export interface Passage extends MatchEvidence {
   title?: string | null;
   url?: string | null;
-  where?: string | null;
   text?: string | null;
   score?: number;
-  status?: string;
   thumbnail_url?: string | null;
 }
 
@@ -172,20 +206,20 @@ export interface AskBody {
 /** Each passage: its drop, where in it, the text itself and the link to cite; best first. */
 export function askLines(question: string, body: AskBody): string[] {
   const passages = body.passages ?? [];
-  const hint = body.hint ? [one(body.hint)] : [];
-  if (!passages.length) return [`Nothing in your library answers "${one(question)}".`, ...hint];
+  if (!passages.length) return noMatchLines(question, body.hint);
   const lines: string[] = [];
-  if (body.relevant === false) lines.push("Nothing in your library answers this well; these are the closest.");
+  if (body.relevant === false) lines.push("These are the closest matches for this search.");
   for (const p of passages) {
     const head = [one(p.title) || "(untitled)", ...(p.id ? [`(${one(p.id)})`] : [])].join(" ");
     const where = one(p.where);
     lines.push(`${head}${where ? `, ${where}` : ""}${typeof p.score === "number" ? `  (score ${p.score.toFixed(2)})` : ""}`);
+    lines.push(...evidenceLines(p));
     for (const l of clean(p.text ?? "").trim().split("\n")) if (l.trim()) lines.push(`  ${l}`);
     if (p.url) lines.push(`  ${one(p.url)}`);
     lines.push(...pictureLine(p.thumbnail_url));
     lines.push(...stillLine(p));
   }
-  lines.push(...hint);
+  if (body.hint) lines.push(one(body.hint));
   const count = `${plural(passages.length, "passage")}${body.mode === "keyword" ? " (keyword search)" : ""}.`;
   lines.push(body.truncated ? `${count} More would not fit: raise --max-chars or ask something narrower.` : count);
   return lines;
@@ -225,8 +259,9 @@ export interface Page {
 }
 
 /** A drop MyDrops hasn't finished reading (status "new"): its text and summary come in a minute. */
-export function stillLine(d: { id?: string; status?: string }): string[] {
-  return d.status === "new" && d.id ? [`  Still reading: run mydrops get ${one(d.id)} in a minute.`] : [];
+export function stillLine(d: Pick<MatchEvidence, "id" | "status" | "read_status">): string[] {
+  if (d.status !== "new" && d.read_status !== "pending") return [];
+  return [d.id ? `  Still reading: run mydrops get ${one(d.id)} in a minute.` : "  Still reading."];
 }
 
 export function listLines(body: Page): string[] {
@@ -408,11 +443,13 @@ export function categoryLines(c: Category): string[] {
 
 export interface Drop extends Card {
   text?: string | null;
+  note?: string | null;
   next_from?: number | null;
   saved_by?: string;
   text_trust?: string;
   last_edit_by?: string | null;
   read_status?: string;
+  capture_quality?: string;
   final_url?: string | null;
   chars_read?: number;
   thumbnail_url?: string | null;
@@ -438,9 +475,9 @@ function readLine(d: Drop): string | null {
     case "redirected":
       return finalUrl ? `redirected to ${finalUrl}` : "redirected to another site";
     case "parked":
-      return "a parked or for-sale domain, nothing to read";
+      return "a parked or for-sale domain";
     case "failed":
-      return "failed, nothing was read";
+      return "failed";
     default:
       return null;
   }
@@ -465,6 +502,13 @@ export function dropLines(d: Drop): string[] {
   if (trust) lines.push(`  Text: ${trust}`);
   const read = readLine(d);
   if (read) lines.push(`  Read: ${read}`);
+  const status = d.read_status ?? d.metadata?.read_status;
+  const quality = d.capture_quality ?? d.metadata?.capture_quality;
+  if (status !== "pending" && d.status !== "new") lines.push(...captureLines(quality));
+  if (status === "failed" || status === "parked" || quality === "none") {
+    const note = one(d.note ?? d.metadata?.note);
+    if (note && note !== one(d.text)) lines.push(`  Saved note: ${note}`);
+  }
   if (d.file?.name) lines.push(`  File: ${one(d.file.name)}${typeof d.file.size === "number" ? `, ${plural(d.file.size, "byte")}` : ""}`);
   lines.push(...pictureLine(d.thumbnail_url ?? d.metadata?.thumbnail_url));
   const batch = one(d.batch_id ?? (d.metadata?.batch_id as string | null | undefined) ?? null);

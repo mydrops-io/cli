@@ -30,6 +30,11 @@ describe("public text", () => {
     assert.ok(!/licence/i.test(readme));
   });
 
+  it("explains how to verify each source and preserve the JSON result", () => {
+    const readme = readFileSync(path.join(ROOT, "README.md"), "utf8");
+    for (const name of ["mydrops-sync", "read_status", "capture_quality", "shared_topic", "--json"]) assert.ok(readme.includes(name), name);
+  });
+
   it("checks a release with the compiled script, so Node 20 can run it", () => {
     const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
     assert.ok(!/node tools\/release\.ts/.test(pkg.scripts["release:check"]!), pkg.scripts["release:check"]);
