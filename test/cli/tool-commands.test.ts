@@ -589,6 +589,38 @@ describe("read status, pictures and drops saved together", () => {
     assert.deepEqual(query(seen[0]!.url), { read_status: "pending", batch_id: "b1" });
   });
 
+  it("ls shows a failed read and a partial preview under the right cards", async () => {
+    const data = [
+      { title: "Flight details", status: "ready", read_status: "failed" },
+      { title: "Slack preview", status: "ready", read_status: "partial" },
+    ];
+    const body = { data, has_more: true, next_cursor: "next" };
+    const { d, out } = signedIn([at("GET", "/drops", () => json(200, body))]);
+    assert.equal(await main(["ls"], d), EXIT.ok);
+    assert.deepEqual(out, [
+      "Flight details", "  No category yet.", "  Read: failed.",
+      "Slack preview", "  No category yet.", "  Read: partial.",
+      "More: run the same command with --cursor next",
+    ]);
+    const raw = signedIn([at("GET", "/drops", () => json(200, body))]);
+    assert.equal(await main(["ls", "--json"], raw.d), EXIT.ok);
+    assert.deepEqual(raw.out, [JSON.stringify(body)]);
+    assert.deepEqual(raw.err, []);
+  });
+
+  it("ls distinguishes a complete note still being filed from a pending read", async () => {
+    const data = [
+      { id: "note", title: "Note", status: "new", read_status: "full" },
+      { id: "page", title: "Page", status: "new", read_status: "pending" },
+    ];
+    const { d, out } = signedIn([at("GET", "/drops", () => json(200, { data }))]);
+    assert.equal(await main(["ls"], d), EXIT.ok);
+    assert.deepEqual(out, [
+      "Note", "  No category yet.",
+      "Page", "  No category yet.", "  Still reading: run mydrops get page in a minute.",
+    ]);
+  });
+
   it("get prints the picture and the drops saved with it", async () => {
     const drop = { ...CARD, id: "d1", text: "x", thumbnail_url: "https://mydrops.io/api/mydrops/media/k1?e=1&s=x", batch_id: "b1", batch_size: 3 };
     const { d, out } = signedIn([at("GET", "/drops/d1", () => json(200, drop))]);

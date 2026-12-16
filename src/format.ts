@@ -16,6 +16,7 @@ export interface Card {
   tags?: string[];
   projects?: (ProjectRef | string)[];
   status?: string;
+  read_status?: string | null;
   archived?: boolean;
   file?: { name?: string; size?: number } | null;
   /** A skill or an instruction: the person's own guidance for AI apps, with its description. */
@@ -267,7 +268,11 @@ export function stillLine(d: Pick<MatchEvidence, "id" | "status" | "read_status"
 export function listLines(body: Page): string[] {
   const drops = body.data ?? body.drops ?? [];
   if (!drops.length) return ["No drops."];
-  const lines = drops.flatMap((c) => [...cardLines(c), ...stillLine(c)]);
+  const lines = drops.flatMap((c) => {
+    // A note can be fully readable while MyDrops is still filing it.
+    const read = { id: c.id, read_status: c.read_status };
+    return [...cardLines(c), ...evidenceLines(read), ...stillLine(c.read_status ? read : c)];
+  });
   if (body.has_more && body.next_cursor) lines.push(`More: run the same command with --cursor ${one(body.next_cursor)}`);
   if (body.changed_until) lines.push(`Next time: mydrops ls --changed-since ${one(body.changed_until)}`);
   return lines;
