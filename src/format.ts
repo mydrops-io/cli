@@ -469,7 +469,7 @@ function readLine(d: Drop): string | null {
     case "pending":
       return "still reading";
     case "partial":
-      return `partial, cut short${count}`;
+      return `partial${count}`;
     case "paywalled":
       return `paywalled, only the start${count}`;
     case "redirected":

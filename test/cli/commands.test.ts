@@ -113,7 +113,8 @@ describe("read commands", () => {
       assert.equal(await main(["get", "d1"], d), EXIT.ok);
       return out.join("\n");
     };
-    assert.match(await read({ read_status: "partial", chars_read: 980 }), /Read: partial, cut short \(980 characters\)/);
+    assert.match(await read({ read_status: "partial", chars_read: 980 }), /Read: partial \(980 characters\)/);
+    assert.match(await read({ read_status: "partial", text: "A complete Slack preview." }), /Read: partial$/m);
     assert.match(await read({ read_status: "paywalled", chars_read: 410 }), /Read: paywalled, only the start \(410 characters\)/);
     assert.match(
       await read({ read_status: "redirected", final_url: "https://drycleaning.example/woodland-hills" }),
